@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { LogOut, Menu, Phone, ShieldCheck, User, Settings } from "lucide-react"
+import { LogOut, Menu, Phone, ShieldCheck, User, Settings, LayoutDashboard } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -41,9 +41,8 @@ export function Header() {
     profilePicture: userDetail?.avatarUrl || userDetail?.kyc?.avatarUrl,
   }
     
-  const isAdmin = userDetail?.role === "ADMIN" || userDetail?.role === "COMMITTEE"
-  const showAdminLink = (isAdmin && !pathname.startsWith("/admin")) || (!isAdmin && pathname.startsWith("/user"))
-  const showUserLink = (!isAdmin && !pathname.startsWith("/user")) || (isAdmin && !pathname.startsWith("/admin"))
+  const role = userDetail?.role || authUser?.role
+  const isAdmin = role === "ADMIN"
 
   // Navigation Links definition for structural re-use
   const navLinks = [
@@ -143,20 +142,31 @@ export function Header() {
 
                     <DropdownMenuSeparator className="-mx-1.5 my-1 bg-border" />
 
-                    {showAdminLink && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          router.push("/admin/dashboard")
-                          setDropdownOpen(false)
-                        }}
-                        className="flex gap-2.5 items-center px-2.5 py-2 text-sm rounded-md transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-primary" />
-                        <span>Admin Dashboard</span>
-                      </DropdownMenuItem>
-                    )}
+                    {isAdmin ? (
+                      <>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            router.push("/admin/dashboard")
+                            setDropdownOpen(false)
+                          }}
+                          className="flex gap-2.5 items-center px-2.5 py-2 text-sm rounded-md transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                        >
+                          <ShieldCheck className="w-4 h-4 text-primary" />
+                          <span>Admin Dashboard</span>
+                        </DropdownMenuItem>
 
-                    {showUserLink && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            router.push("/user/dashboard")
+                            setDropdownOpen(false)
+                          }}
+                          className="flex gap-2.5 items-center px-2.5 py-2 text-sm rounded-md transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                        >
+                          <User className="w-4 h-4 text-primary" />
+                          <span>User Dashboard</span>
+                        </DropdownMenuItem>
+                      </>
+                    ) : (
                       <DropdownMenuItem
                         onClick={() => {
                           router.push("/user/dashboard")
@@ -164,8 +174,8 @@ export function Header() {
                         }}
                         className="flex gap-2.5 items-center px-2.5 py-2 text-sm rounded-md transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer"
                       >
-                        <User className="w-4 h-4 text-primary" />
-                        <span>User Dashboard</span>
+                        <LayoutDashboard className="w-4 h-4 text-primary" />
+                        <span>Dashboard</span>
                       </DropdownMenuItem>
                     )}
 
