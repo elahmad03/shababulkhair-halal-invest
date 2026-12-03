@@ -427,6 +427,7 @@ model BusinessVenture {
   cycleId             String        @db.Uuid @map("cycle_id")
   managedById         String        @db.Uuid @map("managed_by_id")
   companyName         String        @map("company_name")
+  businessDescription String?       @map("business_description")
   allocatedAmountKobo BigInt        @map("allocated_amount_kobo")
   expectedProfitKobo  BigInt        @map("expected_profit_kobo")
   profitRealizedKobo  BigInt        @default(0) @map("profit_realized_kobo")

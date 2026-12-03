@@ -14,6 +14,8 @@
 
 import { CycleStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import cloudinary from "../../config/cloudinary";
+import { signCloudinaryAssetUrl, validateCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 import { ForbiddenError, NotFoundError, BadRequestError } from "../../utils/errors";
 import type { CreateVentureInput, UpdateVentureInput } from "./venture.validators";
 
@@ -58,10 +60,10 @@ export default class VentureService {
         },
       });
 
-      if (!cycle) throw new Error("Cycle not found");
+      if (!cycle) throw new NotFoundError("Cycle not found");
 
       if (cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
+        throw new BadRequestError(
           `Ventures can only be added to ACTIVE cycles — current status is "${cycle.status}".`
         );
       }
@@ -72,9 +74,9 @@ export default class VentureService {
         select: { id: true, status: true },
       });
 
-      if (!manager) throw new Error("Assigned manager not found");
+      if (!manager) throw new NotFoundError("Assigned manager not found");
       if (manager.status !== "ACTIVE") {
-        throw new Error("Assigned manager account is not active");
+        throw new BadRequestError("Assigned manager account is not active");
       }
 
       // ── 3. Over-allocation guard ──────────────────────────────────────────
@@ -93,7 +95,7 @@ export default class VentureService {
       const remainingKobo = totalRaisedKobo - alreadyAllocatedKobo;
 
       if (allocatedKobo > remainingKobo) {
-        throw new Error(
+        throw new BadRequestError(
           `Allocation exceeds available capital. ` +
           `Available: ₦${(Number(remainingKobo) / 100).toLocaleString()}, ` +
           `Requested: ₦${(Number(allocatedKobo) / 100).toLocaleString()}`
@@ -106,6 +108,7 @@ export default class VentureService {
           cycleId:             input.cycleId,
           managedById:         input.managedById,
           companyName:         input.companyName,
+          businessDescription: input.businessDescription,
           allocatedAmountKobo: allocatedKobo,
           expectedProfitKobo:  expectedKobo,
           profitRealizedKobo:  0n,
@@ -156,7 +159,8 @@ export default class VentureService {
       const updated = await tx.businessVenture.update({
         where: { id: ventureId },
         data: {
-          ...(input.companyName        && { companyName: input.companyName }),
+          ...(input.companyName         && { companyName: input.companyName }),
+          ...(input.businessDescription !== undefined && { businessDescription: input.businessDescription }),
           ...(input.expectedProfitNaira !== undefined && {
             expectedProfitKobo: toKobo(input.expectedProfitNaira),
           }),
@@ -289,10 +293,13 @@ export default class VentureService {
   static async getVenturesByCycle(cycleId: string) {
     const cycle = await prisma.investmentCycle.findUnique({
       where:  { id: cycleId },
-      select: { id: true },
+      select: {
+        id: true,
+        investments: { select: { amountInvestedKobo: true } },
+      },
     });
 
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
 
     const ventures = await prisma.businessVenture.findMany({
       where:   { cycleId },
@@ -305,15 +312,25 @@ export default class VentureService {
     });
 
     // Compute summary stats for the response
+    const totalRaisedKobo    = cycle.investments.reduce((s, inv) => s + inv.amountInvestedKobo, 0n);
     const totalAllocatedKobo = ventures.reduce((s, v) => s + v.allocatedAmountKobo, 0n);
+    const availableCapitalKobo =
+      totalRaisedKobo > totalAllocatedKobo ? totalRaisedKobo - totalAllocatedKobo : 0n;
     const totalExpectedKobo  = ventures.reduce((s, v) => s + v.expectedProfitKobo,  0n);
     const totalRealizedKobo  = ventures.reduce((s, v) => s + v.profitRealizedKobo,  0n);
 
+    const signedVentures = ventures.map((v) => ({
+      ...v,
+      agreementReceiptUrl: signCloudinaryAssetUrl(v.agreementReceiptUrl),
+    }));
+
     return serializeBigInts({
-      ventures,
+      ventures: signedVentures,
       summary: {
         count:               ventures.length,
+        totalRaisedKobo,
         totalAllocatedKobo,
+        availableCapitalKobo,
         totalExpectedKobo,
         totalRealizedKobo,
       },
@@ -338,7 +355,10 @@ export default class VentureService {
 
     if (!venture) throw new NotFoundError("Venture not found");
 
-    return serializeBigInts(venture);
+    return serializeBigInts({
+      ...venture,
+      agreementReceiptUrl: signCloudinaryAssetUrl(venture.agreementReceiptUrl),
+    });
   }
 
   /** List all ventures across platform */
@@ -363,8 +383,13 @@ export default class VentureService {
     const totalExpectedKobo = ventures.reduce((s, v) => s + v.expectedProfitKobo, 0n);
     const totalRealizedKobo = ventures.reduce((s, v) => s + v.profitRealizedKobo, 0n);
 
+    const signedVentures = ventures.map((v) => ({
+      ...v,
+      agreementReceiptUrl: signCloudinaryAssetUrl(v.agreementReceiptUrl),
+    }));
+
     return serializeBigInts({
-      data: ventures,
+      data: signedVentures,
       summary: {
         count: total,
         totalAllocatedKobo,
@@ -425,10 +450,47 @@ export default class VentureService {
 
   // ── AGREEMENT RECEIPT ─────────────────────────────────────────────────────
 
+  /** Admin only: generate signed Cloudinary upload parameters for venture receipt */
+  static async getReceiptUploadSignature(ventureId: string) {
+    const venture = await prisma.businessVenture.findUnique({
+      where: { id: ventureId },
+      select: { id: true },
+    });
+    if (!venture) throw new NotFoundError("Venture not found");
+
+    const timestamp = Math.round(Date.now() / 1000);
+    const folder = `ventures/${ventureId}/receipt`;
+
+    const paramsToSign = {
+      timestamp,
+      folder,
+      type: "authenticated",
+    };
+
+    const signature = cloudinary.utils.api_sign_request(
+      paramsToSign,
+      cloudinary.config().api_secret as string
+    );
+
+    return {
+      signature,
+      timestamp,
+      folder,
+      allowed_formats: ["jpg", "jpeg", "png", "webp", "pdf"],
+      type: "authenticated" as const,
+      cloud_name: cloudinary.config().cloud_name,
+      api_key: cloudinary.config().api_key,
+    };
+  }
+
   /** Admin only: upload or replace agreement receipt */
   static async uploadAgreementReceipt(ventureId: string, adminId: string, receiptUrl: string) {
     const venture = await prisma.businessVenture.findUnique({ where: { id: ventureId } });
     if (!venture) throw new NotFoundError("Venture not found");
+
+    if (!validateCloudinaryAssetUrl(receiptUrl, `ventures/${ventureId}/receipt/`)) {
+      throw new BadRequestError("Invalid agreement receipt upload URL");
+    }
 
     const updated = await prisma.businessVenture.update({
       where: { id: ventureId },
@@ -442,7 +504,10 @@ export default class VentureService {
       },
     });
 
-    return serializeBigInts(updated);
+    return serializeBigInts({
+      ...updated,
+      agreementReceiptUrl: signCloudinaryAssetUrl(updated.agreementReceiptUrl),
+    });
   }
 
   /** Any authenticated user: view agreement receipt */
@@ -461,7 +526,10 @@ export default class VentureService {
 
     if (!venture) throw new NotFoundError("Venture not found");
 
-    return serializeBigInts(venture);
+    return serializeBigInts({
+      ...venture,
+      agreementReceiptUrl: signCloudinaryAssetUrl(venture.agreementReceiptUrl),
+    });
   }
 
   // ── VENTURE PROFIT ENTRIES (COMMITTEE STRICT / ADMIN) ──────────────────────

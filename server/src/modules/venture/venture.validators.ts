@@ -13,6 +13,17 @@ export const createVentureSchema = z.object({
     .max(200, { error: "Company name too long" })
     .trim(),
 
+  businessDescription: z
+    .string({
+      error: (issue) =>
+        issue.input === undefined
+          ? "Please describe what the company sells or does"
+          : "Business description must be a string",
+    })
+    .min(2, { error: "Please describe what the company sells (at least 2 characters)" })
+    .max(500, { error: "Description cannot exceed 500 characters" })
+    .trim(),
+
   allocatedAmountNaira: z
     .number({ 
       error: (issue) => issue.input === undefined ? "Allocated amount is required" : "Allocated amount must be a number" 
@@ -37,6 +48,13 @@ export const updateVentureSchema = z.object({
     .string()
     .min(2)
     .max(200)
+    .trim()
+    .optional(),
+
+  businessDescription: z
+    .string()
+    .min(2)
+    .max(500)
     .trim()
     .optional(),
 

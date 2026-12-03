@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -43,10 +43,11 @@ import { useDeleteVentureMutation } from "@/store/modules/venture/ventureApi"
 import RecordProfitModal from "./RecordProfitModal"
 import UploadReceiptModal from "./UploadReceiptModal"
 import ProfitEntriesModal from "./ProfitEntriesModal"
+import { createColumns } from "./Columns"
 import type { Venture } from "@/store/modules/venture/venture.types"
 
 interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[]
+  columns?: ColumnDef<TData, TValue>[]
   data: TData[]
 }
 
@@ -71,9 +72,24 @@ export function BusinessAllocationsTable<TData, TValue>({
     )
   }, [data, selectedVentureId])
 
+  const handleReceipt = useCallback((venture: Venture) => {
+    setSelectedVentureId(venture.id)
+    setReceiptModalOpen(true)
+  }, [])
+
+  const resolvedColumns = useMemo(
+    () =>
+      columns ??
+      (createColumns({ onUploadReceipt: handleReceipt }) as unknown as ColumnDef<
+        TData,
+        TValue
+      >[]),
+    [columns, handleReceipt]
+  )
+
   const table = useReactTable({
     data,
-    columns,
+    columns: resolvedColumns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     onColumnFiltersChange: setColumnFilters,
@@ -96,11 +112,6 @@ export function BusinessAllocationsTable<TData, TValue>({
   const handleProfitEntries = (venture: Venture) => {
     setSelectedVentureId(venture.id)
     setProfitEntriesModalOpen(true)
-  }
-
-  const handleReceipt = (venture: Venture) => {
-    setSelectedVentureId(venture.id)
-    setReceiptModalOpen(true)
   }
 
   const handleDeleteClick = (venture: Venture) => {
@@ -213,7 +224,7 @@ export function BusinessAllocationsTable<TData, TValue>({
               })
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length + 1} className="h-24 text-center">
+                <TableCell colSpan={resolvedColumns.length + 1} className="h-24 text-center">
                   No ventures found.
                 </TableCell>
               </TableRow>

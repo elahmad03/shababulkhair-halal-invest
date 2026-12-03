@@ -20,10 +20,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Loader2, AlertCircle } from "lucide-react"
+import { Plus, Loader2, AlertCircle, Wallet } from "lucide-react"
 import { toast } from "sonner"
-import { useCreateVentureMutation } from "@/store/modules/venture/ventureApi"
+import {
+  useCreateVentureMutation,
+  useGetVenturesByCycleQuery,
+} from "@/store/modules/venture/ventureApi"
 import { useListCyclesQuery } from "@/store/modules/cycle/cycleApi"
+import { formatCurrency } from "@/lib/utils"
 
 interface CommitteeMember {
   id: string
@@ -49,6 +53,7 @@ const AddAllocationModal = ({
   const [formData, setFormData] = useState({
     cycleId: defaultCycleId ?? "",
     companyName: "",
+    businessDescription: "",
     managedById: "",
     allocatedAmount: "",
     expectedProfit: "",
@@ -56,6 +61,12 @@ const AddAllocationModal = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   
   const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({ limit: 50 })
+  const {
+    data: cycleVenturesData,
+    isFetching: isLoadingCycleCapital,
+  } = useGetVenturesByCycleQuery(formData.cycleId, {
+    skip: !open || !formData.cycleId,
+  })
   const [createVenture, { isLoading }] = useCreateVentureMutation()
 
   // Filter ACTIVE cycles only
@@ -63,6 +74,20 @@ const AddAllocationModal = ({
   const activeCycles = (Array.isArray(rawCycles) ? rawCycles : []).filter(
     (c: any) => c.status === "ACTIVE"
   )
+
+  const selectedCycle = activeCycles.find((c: any) => c.id === formData.cycleId)
+  const summary = cycleVenturesData?.data?.summary
+  const totalRaisedKobo = BigInt(
+    summary?.totalRaisedKobo ?? selectedCycle?.totalInvestedKobo ?? "0"
+  )
+  const alreadyAllocatedKobo = BigInt(summary?.totalAllocatedKobo ?? "0")
+  const availableCapitalKobo =
+    summary?.availableCapitalKobo != null
+      ? BigInt(summary.availableCapitalKobo)
+      : totalRaisedKobo > alreadyAllocatedKobo
+      ? totalRaisedKobo - alreadyAllocatedKobo
+      : 0n
+  const hasAvailableCapital = availableCapitalKobo > 0n
 
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {}
@@ -76,6 +101,14 @@ const AddAllocationModal = ({
       errors.companyName = "Company name is too long"
     }
 
+    if (!formData.businessDescription.trim()) {
+      errors.businessDescription = "Please specify what the company sells or does"
+    } else if (formData.businessDescription.trim().length < 2) {
+      errors.businessDescription = "Description must be at least 2 characters"
+    } else if (formData.businessDescription.trim().length > 500) {
+      errors.businessDescription = "Description cannot exceed 500 characters"
+    }
+
     if (!formData.managedById) errors.managedById = "Manager is required"
 
     if (!formData.allocatedAmount) {
@@ -86,6 +119,12 @@ const AddAllocationModal = ({
         errors.allocatedAmount = "Amount must be a positive number"
       } else if (amount > 1_000_000_000) {
         errors.allocatedAmount = "Amount is too large"
+      } else if (
+        formData.cycleId &&
+        !isLoadingCycleCapital &&
+        BigInt(Math.round(amount * 100)) > availableCapitalKobo
+      ) {
+        errors.allocatedAmount = `Exceeds available capital (${formatCurrency(availableCapitalKobo)})`
       }
     }
 
@@ -114,6 +153,7 @@ const AddAllocationModal = ({
       await createVenture({
         cycleId: formData.cycleId,
         companyName: formData.companyName.trim(),
+        businessDescription: formData.businessDescription.trim(),
         allocatedAmountNaira: parseFloat(formData.allocatedAmount),
         expectedProfitNaira: formData.expectedProfit
           ? parseFloat(formData.expectedProfit)
@@ -139,6 +179,7 @@ const AddAllocationModal = ({
     setFormData({
       cycleId: defaultCycleId ?? "",
       companyName: "",
+      businessDescription: "",
       managedById: "",
       allocatedAmount: "",
       expectedProfit: "",
@@ -229,7 +270,7 @@ const AddAllocationModal = ({
               </Label>
               <Input
                 id="companyName"
-                placeholder="e.g., Phone Accessories Import"
+                placeholder="e.g., Al-Noor Trading Ltd"
                 value={formData.companyName}
                 onChange={(e) => {
                   setFormData({ ...formData, companyName: e.target.value })
@@ -240,6 +281,27 @@ const AddAllocationModal = ({
               />
               {fieldErrors.companyName && (
                 <p className="text-xs text-destructive">{fieldErrors.companyName}</p>
+              )}
+            </div>
+
+            {/* Business Activity / What the Company Sells */}
+            <div className="grid gap-2">
+              <Label htmlFor="businessDescription" className="text-sm font-medium">
+                What the Company Sells / Does <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="businessDescription"
+                placeholder="e.g., Wholesale grains & rice distribution"
+                value={formData.businessDescription}
+                onChange={(e) => {
+                  setFormData({ ...formData, businessDescription: e.target.value })
+                  setFieldErrors({ ...fieldErrors, businessDescription: "" })
+                }}
+                disabled={isLoading}
+                className={fieldErrors.businessDescription ? "border-destructive" : ""}
+              />
+              {fieldErrors.businessDescription && (
+                <p className="text-xs text-destructive">{fieldErrors.businessDescription}</p>
               )}
             </div>
 
@@ -291,15 +353,85 @@ const AddAllocationModal = ({
               )}
             </div>
 
+            {/* Available Cycle Capital Summary */}
+            {formData.cycleId && (
+              <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                    <Wallet className="h-3.5 w-3.5" />
+                    Cycle Capital Pool
+                  </span>
+                  {isLoadingCycleCapital ? (
+                    <span className="text-muted-foreground">Calculating...</span>
+                  ) : (
+                    <span
+                      className={
+                        hasAvailableCapital
+                          ? "font-semibold text-primary"
+                          : "font-semibold text-destructive"
+                      }
+                    >
+                      Available: {formatCurrency(availableCapitalKobo)}
+                    </span>
+                  )}
+                </div>
+                {!isLoadingCycleCapital && (
+                  <div className="grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+                    <div>
+                      Raised:{" "}
+                      <span className="font-mono text-foreground">
+                        {formatCurrency(totalRaisedKobo)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      Allocated:{" "}
+                      <span className="font-mono text-foreground">
+                        {formatCurrency(alreadyAllocatedKobo)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Allocated Amount */}
             <div className="grid gap-2">
-              <Label htmlFor="allocatedAmount" className="text-sm font-medium">
-                Allocated Amount (₦) <span className="text-destructive">*</span>
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="allocatedAmount" className="text-sm font-medium">
+                  Allocated Amount (₦) <span className="text-destructive">*</span>
+                </Label>
+                {formData.cycleId && !isLoadingCycleCapital && hasAvailableCapital && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs text-primary"
+                    disabled={isLoading}
+                    onClick={() => {
+                      const maxNaira = (Number(availableCapitalKobo) / 100).toFixed(2)
+                      setFormData({
+                        ...formData,
+                        allocatedAmount: maxNaira.endsWith(".00")
+                          ? maxNaira.slice(0, -3)
+                          : maxNaira,
+                      })
+                      setFieldErrors({ ...fieldErrors, allocatedAmount: "" })
+                    }}
+                  >
+                    Use Max ({formatCurrency(availableCapitalKobo)})
+                  </Button>
+                )}
+              </div>
               <Input
                 id="allocatedAmount"
                 type="number"
                 step="0.01"
+                min="0"
+                max={
+                  formData.cycleId && !isLoadingCycleCapital
+                    ? Number(availableCapitalKobo) / 100
+                    : undefined
+                }
                 placeholder="0.00"
                 value={formData.allocatedAmount}
                 onChange={(e) => {
@@ -311,6 +443,11 @@ const AddAllocationModal = ({
               />
               {fieldErrors.allocatedAmount && (
                 <p className="text-xs text-destructive">{fieldErrors.allocatedAmount}</p>
+              )}
+              {formData.cycleId && !isLoadingCycleCapital && !hasAvailableCapital && (
+                <p className="text-xs text-destructive">
+                  No unallocated capital remaining in this cycle. Members must invest before funds can be allocated.
+                </p>
               )}
             </div>
 
@@ -351,7 +488,10 @@ const AddAllocationModal = ({
             </Button>
             <Button
               type="submit"
-              disabled={isLoading}
+              disabled={
+                isLoading ||
+                (Boolean(formData.cycleId) && !isLoadingCycleCapital && !hasAvailableCapital)
+              }
               className="bg-primary hover:bg-primary/90 text-primary-foreground w-full sm:w-auto"
             >
               {isLoading ? (

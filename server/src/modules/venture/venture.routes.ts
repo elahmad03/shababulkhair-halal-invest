@@ -105,6 +105,16 @@ router.patch("/:id/profit", adminOnly, VentureController.recordProfit);
 router.delete("/:id", adminOnly, VentureController.deleteVenture);
 
 /**
+ * GET /ventures/:id/agreement-receipt/signature
+ * Admin only: get signed Cloudinary upload params for agreement receipt
+ */
+router.get(
+  "/:id/agreement-receipt/signature",
+  adminOnly,
+  VentureController.getReceiptUploadSignature
+);
+
+/**
  * POST /ventures/:id/agreement-receipt
  * Admin only: upload or replace agreement receipt
  */

@@ -5,7 +5,6 @@ import HeaderBox from "@/components/common/HeaderBox"
 import BusinessStatsCards from "@/components/admin/business/businessStats"
 import AddAllocationModal from "@/components/admin/business/AddAllocationModal"
 import { BusinessAllocationsTable } from "@/components/admin/business/BusinessAllocationTable"
-import { columns } from "@/components/admin/business/Columns"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Select,
@@ -65,13 +64,16 @@ const BusinessManagementPage = () => {
 
   // Calculate statistics
   const stats = useMemo(() => {
+    const summary = venturesData?.data?.summary
     return {
       totalCapital: ventures.reduce((sum, v) => sum + Number(v.allocatedAmountKobo), 0),
       totalProfit: ventures.reduce((sum, v) => sum + Number(v.profitRealizedKobo), 0),
       expectedProfit: ventures.reduce((sum, v) => sum + Number(v.expectedProfitKobo), 0),
       ventureCount: ventures.length,
+      availableCapital: summary?.availableCapitalKobo != null ? Number(summary.availableCapitalKobo) : undefined,
+      totalRaised: summary?.totalRaisedKobo != null ? Number(summary.totalRaisedKobo) : undefined,
     }
-  }, [ventures])
+  }, [ventures, venturesData])
 
   const isLoading = cyclesLoading || venturesLoading
 
@@ -126,6 +128,8 @@ const BusinessManagementPage = () => {
           totalProfit={stats.totalProfit}
           expectedProfit={stats.expectedProfit}
           ventureCount={stats.ventureCount}
+          availableCapital={stats.availableCapital}
+          totalRaised={stats.totalRaised}
         />
       )}
 
@@ -162,7 +166,7 @@ const BusinessManagementPage = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <BusinessAllocationsTable columns={columns} data={ventures} />
+              <BusinessAllocationsTable data={ventures} />
             </div>
           )}
         </CardContent>

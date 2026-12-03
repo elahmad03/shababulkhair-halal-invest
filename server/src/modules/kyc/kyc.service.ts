@@ -84,7 +84,7 @@ async function enqueueAuditLog(
       // Deduplicate rapid identical audit events within a 2-second window.
       // jobId pattern: audit:{action}:{actorId}:{kycId} — identical calls
       // within the deduplication window are silently dropped by BullMQ.
-      jobId: `audit:${action}-${actorId}-${kycId ?? "none"}-${Math.floor(Date.now() / 2000)}`,
+      jobId: `audit-${action}-${actorId}-${kycId ?? "none"}-${Math.floor(Date.now() / 2000)}`,
     }
   );
 }

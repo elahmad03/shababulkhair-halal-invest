@@ -25,6 +25,7 @@ export interface Venture {
   id: string;
   cycleId: string;
   companyName: string;
+  businessDescription?: string | null;
   allocatedAmountKobo: string;
   expectedProfitKobo: string;
   profitRealizedKobo: string;
@@ -41,12 +42,15 @@ export interface Venture {
 }
 
 export interface VentureSummary {
-  cycleId: string;
-  totalAllocatedKobo: string;
-  totalExpectedProfitKobo: string;
-  totalProfitRealizedKobo: string;
-  ventureCount: number;
   ventures: Venture[];
+  summary: {
+    count: number;
+    totalRaisedKobo: string;
+    totalAllocatedKobo: string;
+    availableCapitalKobo: string;
+    totalExpectedKobo: string;
+    totalRealizedKobo: string;
+  };
 }
 
 export interface VentureListResponse {
@@ -154,6 +158,7 @@ export interface VentureInvestorsResponse {
 export interface CreateVentureRequest {
   cycleId: string;
   companyName: string;
+  businessDescription: string;
   allocatedAmountNaira: number;
   expectedProfitNaira: number;
   managedById: string;
@@ -161,6 +166,7 @@ export interface CreateVentureRequest {
 
 export interface UpdateVentureRequest {
   companyName?: string;
+  businessDescription?: string;
   expectedProfitNaira?: number;
   managedById?: string;
 }

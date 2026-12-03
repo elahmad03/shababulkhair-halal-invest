@@ -7,6 +7,8 @@ interface BusinessStatsCardsProps {
   totalProfit: number
   expectedProfit?: number
   ventureCount?: number
+  availableCapital?: number
+  totalRaised?: number
 }
 
 const BusinessStatsCards = ({
@@ -14,6 +16,8 @@ const BusinessStatsCards = ({
   totalProfit,
   expectedProfit = 0,
   ventureCount = 0,
+  availableCapital,
+  totalRaised,
 }: BusinessStatsCardsProps) => {
   return (
     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -30,7 +34,9 @@ const BusinessStatsCards = ({
             {formatCurrency(totalCapital)}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Across all ventures
+            {availableCapital !== undefined && totalRaised !== undefined
+              ? `Available: ${formatCurrency(availableCapital)} of ${formatCurrency(totalRaised)}`
+              : "Across all ventures"}
           </p>
         </CardContent>
       </Card>

@@ -1,5 +1,6 @@
 import { rootApi } from "@/store/rootApi";
 import type { ApiResponse } from "@/types";
+import type { UploadSignatureResponse } from "@/store/modules/kyc/kycApi";
 import {
   Venture,
   VentureSummary,
@@ -44,7 +45,8 @@ export const ventureApi = rootApi.injectEndpoints({
       query: (cycleId) => ({
         url: `/ventures/cycle/${cycleId}`,
       }),
-      providesTags: (result, _error, cycleId) => [
+      providesTags: (_result, _error, cycleId) => [
+        "Ventures",
         { type: "Ventures", id: cycleId },
       ],
     }),
@@ -58,6 +60,18 @@ export const ventureApi = rootApi.injectEndpoints({
       providesTags: (result, _error, id) => [
         { type: "Venture", id },
       ],
+    }),
+
+    // GET /ventures/:id/agreement-receipt/signature
+    // Admin only: get signed Cloudinary upload signature for receipt file
+    getReceiptUploadSignature: build.query<
+      ApiResponse<UploadSignatureResponse>,
+      string
+    >({
+      query: (ventureId) => ({
+        url: `/ventures/${ventureId}/agreement-receipt/signature`,
+      }),
+      keepUnusedDataFor: 0,
     }),
 
     // GET /ventures/:id/agreement-receipt
@@ -225,6 +239,7 @@ export const {
   useListVenturesQuery,
   useGetVenturesByCycleQuery,
   useGetVentureByIdQuery,
+  useLazyGetReceiptUploadSignatureQuery,
   useGetAgreementReceiptQuery,
   useGetProfitEntriesQuery,
   useGetVentureInvestorsQuery,
