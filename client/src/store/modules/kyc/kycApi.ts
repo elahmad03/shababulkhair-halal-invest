@@ -81,7 +81,7 @@ export const kycApi = rootApi.injectEndpoints({
     // Submit the completed KYC form
     submitKyc: build.mutation<ApiResponse<KycProfile>, SubmitKycRequest>({
       query: (body) => ({ url: "/kyc", method: "POST", body }),
-      invalidatesTags: ["Kyc"],
+      invalidatesTags: ["Kyc", "Users"],
     }),
 
     // Get the current user's KYC record

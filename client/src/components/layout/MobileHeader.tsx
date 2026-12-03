@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarImage, AvatarFallback } from "@radix-ui/react-avatar";
-import { Menu, LogOut, User, Sun, Moon, ShieldCheck, Loader2 } from "lucide-react";
+import { Menu, LogOut, User, Sun, Moon, ShieldCheck, Loader2, LayoutDashboard } from "lucide-react";
 import NotificationDropdown from "@/components/user/notifications/NotificalDropdown";
 
 // API & Store
@@ -22,6 +22,8 @@ import { useLogoutMutation } from "@/store/modules/auth/authApi"
 import {
   useGetMeQuery,
 } from "@/store/modules/user/userApi";
+import { useSelector } from "react-redux";
+import { selectCurrentUser } from "@/store/modules/auth/authSlice";
 
 import type { RootState } from "@/store"; // Uncomment and adjust path for strict typing
 
@@ -35,9 +37,12 @@ export default function Topbar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   // Auth & State Integration
-  // Replace `any` with `RootState` once imported
-  // const user1 = useSelector((state: any) => state.auth.user); 
+  const authUser = useSelector(selectCurrentUser);
+  const { data: user, isLoading, isError } = useGetMeQuery();
   const [logoutUser, { isLoading: isLoggingOut }] = useLogoutMutation();
+
+  const userRole = user?.role || authUser?.role;
+  const isAdmin = userRole === "ADMIN";
 
   useEffect(() => {
     setMounted(true);
@@ -57,16 +62,11 @@ export default function Topbar() {
     }
   };
 
-  // Determine dashboard routing context
-  const showAdminLink = pathname.startsWith("/user") || pathname === "/";
-  const showUserLink = pathname.startsWith("/admin") || pathname === "/" || pathname === "/about";
-
   // Fallback generation for Avatar
   const getInitials = (name?: string) => {
     if (!name) return "U";
     return name.substring(0, 2).toUpperCase();
   };
- const { data: user, isLoading, isError } = useGetMeQuery();
   return (
     <header className="relative px-4 py-4 border-b bg-white dark:bg-gray-900 flex items-center justify-between z-40">
       {/* Left: Brand & Mobile Toggle */}
@@ -134,20 +134,31 @@ export default function Topbar() {
 
             <DropdownMenuSeparator className="bg-gray-100 dark:bg-gray-800 my-1" />
 
-            {showAdminLink && (
-              <DropdownMenuItem
-                onClick={() => {
-                  router.push("/admin/dashboard");
-                  setDropdownOpen(false);
-                }}
-                className="flex gap-2 items-center px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer transition-colors focus:bg-gray-100 dark:focus:bg-gray-800"
-              >
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                Admin Dashboard
-              </DropdownMenuItem>
-            )}
+            {isAdmin ? (
+              <>
+                <DropdownMenuItem
+                  onClick={() => {
+                    router.push("/admin/dashboard");
+                    setDropdownOpen(false);
+                  }}
+                  className="flex gap-2 items-center px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer transition-colors focus:bg-gray-100 dark:focus:bg-gray-800"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                  Admin Dashboard
+                </DropdownMenuItem>
 
-            {showUserLink && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    router.push("/user/dashboard");
+                    setDropdownOpen(false);
+                  }}
+                  className="flex gap-2 items-center px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer transition-colors focus:bg-gray-100 dark:focus:bg-gray-800"
+                >
+                  <User className="w-4 h-4 text-gray-500" />
+                  User Dashboard
+                </DropdownMenuItem>
+              </>
+            ) : (
               <DropdownMenuItem
                 onClick={() => {
                   router.push("/user/dashboard");
@@ -155,8 +166,8 @@ export default function Topbar() {
                 }}
                 className="flex gap-2 items-center px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer transition-colors focus:bg-gray-100 dark:focus:bg-gray-800"
               >
-                <User className="w-4 h-4 text-gray-500" />
-                User Dashboard
+                <LayoutDashboard className="w-4 h-4 text-gray-500" />
+                Dashboard
               </DropdownMenuItem>
             )}
 

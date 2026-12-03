@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authMiddleware, authorizeRoles, rejectRoles } from "../../common/middleware/auth.middleware";
+import { authMiddleware, authorizeRoles } from "../../common/middleware/auth.middleware";
 import * as WalletController from "./wallet.controller";
 
 const router = Router();
@@ -22,19 +22,17 @@ router.get(
   WalletController.getWalletSummary
 );
 
-// POST /api/wallet/deposit/initialize - Initialize Paystack deposit (rejects COMMITTEE)
+// POST /api/wallet/deposit/initialize - Initialize Paystack deposit
 router.post(
   "/deposit/initialize",
   authMiddleware,
-  rejectRoles("COMMITTEE"),
   WalletController.initializeDeposit
 );
 
-// POST /api/wallet/withdraw - Request withdrawal (rejects COMMITTEE)
+// POST /api/wallet/withdraw - Request withdrawal
 router.post(
   "/withdraw",
   authMiddleware,
-  rejectRoles("COMMITTEE"),
   WalletController.requestWithdrawal
 );
 

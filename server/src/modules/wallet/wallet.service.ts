@@ -530,7 +530,10 @@ export default class WalletService {
         accountName: r.bankAccount?.accountName,
         status: r.status,
         adminNote: r.adminNote,
-        rejectionReason: r.rejectionReason || r.adminNote || null,
+        rejectionReason:
+          r.status === DisbursementStatus.REJECTED
+            ? r.rejectionReason || r.adminNote || null
+            : r.rejectionReason || null,
         requestedAt: r.requestedAt.toISOString(),
         processedAt: r.processedAt?.toISOString(),
       })),

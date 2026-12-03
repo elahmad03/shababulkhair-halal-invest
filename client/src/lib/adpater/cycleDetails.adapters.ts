@@ -85,6 +85,7 @@ export const mapCycleDetailsToUI = (data: any): CycleDetails => {
       ? `${v.managedBy.firstName || ""} ${v.managedBy.lastName || ""}`.trim()
       : "Unknown",
     ventureName: v.companyName || v.ventureName || "Unnamed Venture",
+    businessDescription: v.businessDescription || null,
     allocatedAmount: toKoboBigInt(v.allocatedAmountKobo),
     profitRealized: toKoboBigInt(v.profitRealizedKobo),
     agreementReceiptUrl: v.agreementReceiptUrl || null,

@@ -13,13 +13,14 @@ export type TransactionStatus = "PENDING" | "COMPLETED" | "FAILED";
 
 export interface Transaction {
   id: string;
-  userId: string;
+  userId?: string;
+  transactionRef?: string;
   transactionType: TransactionType;
   amountKobo: string;
   transactionStatus: TransactionStatus;
-  narration?: string;
-  relatedEntityType?: string;
-  relatedEntityId?: string;
+  narration?: string | null;
+  relatedEntityType?: string | null;
+  relatedEntityId?: string | null;
   createdAt: string;
 }
 

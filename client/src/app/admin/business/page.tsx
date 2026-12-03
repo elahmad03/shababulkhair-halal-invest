@@ -5,54 +5,75 @@ import HeaderBox from "@/components/common/HeaderBox"
 import BusinessStatsCards from "@/components/admin/business/businessStats"
 import AddAllocationModal from "@/components/admin/business/AddAllocationModal"
 import { BusinessAllocationsTable } from "@/components/admin/business/BusinessAllocationTable"
-import { columns } from "@/components/admin/business/Columns"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useListCyclesQuery } from "@/store/modules/cycle/cycleApi"
 import { useGetVenturesByCycleQuery } from "@/store/modules/venture/ventureApi"
+import { useListUsersQuery } from "@/store/modules/user/userApi"
 import { AlertCircle, TrendingUp } from "lucide-react"
-import { formatCurrency } from "@/lib/utils"
 import type { Cycle } from "@/store/modules/cycle/cycle.types"
 
 const BusinessManagementPage = () => {
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null)
-  const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({})
-  
-  // Get first ACTIVE cycle by default
-  const activeCycles = useMemo(() => {
-    return (cyclesData?.data?.data || []).filter((c: Cycle) => c.status === "ACTIVE")
+  const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({ limit: 50 })
+  const { data: committeeData, isLoading: committeeLoading } = useListUsersQuery({
+    role: "COMMITTEE",
+    status: "ACTIVE",
+    limit: 100,
+  })
+
+  const allCycles = useMemo<Cycle[]>(() => {
+    const raw = cyclesData?.data?.cycles ?? cyclesData?.data?.data ?? []
+    return Array.isArray(raw) ? raw : []
   }, [cyclesData])
 
-  // Auto-select first active cycle
-  const cycleId = selectedCycleId || activeCycles[0]?.id || null
+  // Prefer first ACTIVE cycle by default, falling back to first available cycle
+  const defaultCycle = useMemo(() => {
+    return allCycles.find((c) => c.status === "ACTIVE") ?? allCycles[0] ?? null
+  }, [allCycles])
+
+  const cycleId = selectedCycleId || defaultCycle?.id || null
+  const activeCycleId = useMemo(() => {
+    const selected = allCycles.find((c) => c.id === cycleId)
+    if (selected?.status === "ACTIVE") return selected.id
+    return allCycles.find((c) => c.status === "ACTIVE")?.id
+  }, [allCycles, cycleId])
+
   const { data: venturesData, isLoading: venturesLoading, error: venturesError } = useGetVenturesByCycleQuery(
     cycleId || "",
     { skip: !cycleId }
   )
 
   const ventures = venturesData?.data?.ventures || []
-  
-  // Extract committee members from ventures (managed by)
+
   const committeeMembers = useMemo(() => {
-    const seen = new Set<string>()
-    return ventures
-      .map((v) => v.managedBy)
-      .filter((m) => {
-        if (seen.has(m.id)) return false
-        seen.add(m.id)
-        return true
-      })
-  }, [ventures])
+    return (committeeData?.data ?? []).map((u) => ({
+      id: u.id,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      email: u.email,
+    }))
+  }, [committeeData])
 
   // Calculate statistics
   const stats = useMemo(() => {
+    const summary = venturesData?.data?.summary
     return {
       totalCapital: ventures.reduce((sum, v) => sum + Number(v.allocatedAmountKobo), 0),
       totalProfit: ventures.reduce((sum, v) => sum + Number(v.profitRealizedKobo), 0),
       expectedProfit: ventures.reduce((sum, v) => sum + Number(v.expectedProfitKobo), 0),
       ventureCount: ventures.length,
+      availableCapital: summary?.availableCapitalKobo != null ? Number(summary.availableCapitalKobo) : undefined,
+      totalRaised: summary?.totalRaisedKobo != null ? Number(summary.totalRaisedKobo) : undefined,
     }
-  }, [ventures])
+  }, [ventures, venturesData])
 
   const isLoading = cyclesLoading || venturesLoading
 
@@ -64,9 +85,29 @@ const BusinessManagementPage = () => {
           title="Business Venture Management"
           subtext="Track capital allocations and investment returns across all cycles"
         />
-        <div className="w-full sm:w-auto">
-          <AddAllocationModal 
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+          {allCycles.length > 0 && (
+            <Select
+              value={cycleId ?? ""}
+              onValueChange={(value) => setSelectedCycleId(value)}
+              disabled={cyclesLoading}
+            >
+              <SelectTrigger className="w-full sm:w-[220px]" aria-label="Select investment cycle">
+                <SelectValue placeholder="Select cycle" />
+              </SelectTrigger>
+              <SelectContent>
+                {allCycles.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.cycleName} ({c.status})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <AddAllocationModal
             committeeMembers={committeeMembers}
+            isLoadingManagers={committeeLoading}
+            defaultCycleId={activeCycleId}
             onSuccess={() => {
               // Refetch will happen automatically via cache invalidation
             }}
@@ -87,6 +128,8 @@ const BusinessManagementPage = () => {
           totalProfit={stats.totalProfit}
           expectedProfit={stats.expectedProfit}
           ventureCount={stats.ventureCount}
+          availableCapital={stats.availableCapital}
+          totalRaised={stats.totalRaised}
         />
       )}
 
@@ -123,7 +166,7 @@ const BusinessManagementPage = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <BusinessAllocationsTable columns={columns} data={ventures} />
+              <BusinessAllocationsTable data={ventures} />
             </div>
           )}
         </CardContent>

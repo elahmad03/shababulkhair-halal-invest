@@ -23,6 +23,7 @@ import type {
 import { autoInvestQueue } from "../../jobs/queues/autoInvest.queue";
 import { toKobo } from "../shared/money";
 import { serializeBigInts } from "../shared/serializer";
+import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 
 export default class CycleService {
   // ── CREATE ────────────────────────────────────────────────────────────────
@@ -132,7 +133,7 @@ export default class CycleService {
           "auto-invest",
           { cycleId: updated.id },
           {
-            jobId: `auto-invest:${updated.id}`,
+            jobId: `auto-invest-${updated.id}`,
             attempts: 3,
             backoff: { type: "exponential", delay: 5000 },
           }
@@ -679,7 +680,13 @@ export default class CycleService {
       },
     });
     if (!cycle) throw new Error("Cycle not found");
-    return serializeBigInts(cycle);
+    return serializeBigInts({
+      ...cycle,
+      businessVentures: cycle.businessVentures.map((v) => ({
+        ...v,
+        agreementReceiptUrl: signCloudinaryAssetUrl(v.agreementReceiptUrl),
+      })),
+    });
   }
 
   static async getMemberPosition(userId: string, cycleId: string) {

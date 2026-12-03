@@ -6,6 +6,10 @@ import { BadRequestError } from "../../utils/errors";
 import { env } from "../../config";
 import { forgotPasswordSchema, resetPasswordSchema } from "./auth.validation";
 
+const isProduction = env.NODE_ENV === "production";
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const sameSitePolicy = (isProduction ? "none" : "lax") as "none" | "lax" | "strict";
+
 // POST /auth/otp/verify
 // Public — userId comes from register/login response, no token needed
 export const verifyEmailOTP = catchAsync(async (req: Request, res: Response) => {
@@ -20,15 +24,15 @@ export const verifyEmailOTP = catchAsync(async (req: Request, res: Response) => 
     res
       .cookie("refreshToken", result.refreshToken, {
         httpOnly: true,
-        secure: env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        secure: isProduction,
+        sameSite: sameSitePolicy,
+        maxAge: SEVEN_DAYS_MS,
       })
       .cookie("userRole", result.user.role, {
         httpOnly: false, // Accessible to middleware/client for routing
-        secure: env.NODE_ENV === "production",
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        secure: isProduction,
+        sameSite: sameSitePolicy,
+        maxAge: SEVEN_DAYS_MS,
       });
   }
   

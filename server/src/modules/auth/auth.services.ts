@@ -380,7 +380,7 @@ export async function refreshTokens(rawRefreshToken: string) {
   const tokens = await issueTokenPair(
     userId,
     user.email,
-    role,
+    user.role,
     {
       deviceId: session.deviceId,
       ip: session.ip,

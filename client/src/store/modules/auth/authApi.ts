@@ -42,7 +42,14 @@ export const authApi = rootApi.injectEndpoints({
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(setCredentials({ accessToken: data.data.accessToken, user: { ...data.data.user, isEmailVerified: true } }));
+          if ("accessToken" in data.data && "user" in data.data) {
+            dispatch(
+              setCredentials({
+                accessToken: data.data.accessToken,
+                user: { ...data.data.user, isEmailVerified: true },
+              })
+            );
+          }
         } catch {}
       },
     }),

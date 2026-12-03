@@ -95,6 +95,10 @@ export const refresh = catchAsync(async (req: Request, res: Response) => {
       ...cookieOptions,
       httpOnly: true,
     })
+    .cookie("userRole", user.role, {
+      ...cookieOptions,
+      httpOnly: false,
+    })
     // 2. Include the user in the JSON response so the frontend can read it!
     .json(successResponse({ accessToken, user }, "Tokens refreshed"));
 });

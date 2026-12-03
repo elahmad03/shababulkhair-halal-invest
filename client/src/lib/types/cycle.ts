@@ -38,6 +38,7 @@ export interface BusinessVenture {
   id: string;
   managedBy: string;
   ventureName: string;
+  businessDescription?: string | null;
   allocatedAmount: bigint;
   profitRealized?: bigint;
   agreementReceiptUrl?: string | null;

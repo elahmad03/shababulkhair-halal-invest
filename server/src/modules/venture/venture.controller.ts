@@ -77,6 +77,12 @@ export const getVentureInvestors = catchAsync(async (req: AuthenticatedRequest, 
 
 // ── Agreement Receipt ─────────────────────────────────────────────────────────
 
+export const getReceiptUploadSignature = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const result = await VentureService.getReceiptUploadSignature(id);
+  res.status(200).json(successResponse(result, "Receipt upload signature generated"));
+});
+
 export const uploadAgreementReceipt = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { agreementReceiptUrl } = uploadReceiptSchema.parse(req.body);

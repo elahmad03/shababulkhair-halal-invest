@@ -8,6 +8,8 @@ import type {
   ListUsersResponse,
   UserTransactionsResponse,
   EditUserInput,
+  UserPreferences,
+  UpdatePreferencesInput,
 } from "./User.types";
 
 export type {
@@ -24,6 +26,8 @@ export type {
   Transaction,
   ListUsersResponse,
   UserTransactionsResponse,
+  UserPreferences,
+  UpdatePreferencesInput,
 } from "./User.types";
 
 /**
@@ -120,6 +124,27 @@ export const userApi = rootApi.injectEndpoints({
       providesTags: ["Users"],
     }),
 
+    // ── Get current user's investment preferences
+    getMyPreferences: builder.query<UserPreferences, void>({
+      query: () => ({
+        url: "/users/me/preferences",
+        method: "GET",
+      }),
+      transformResponse: unwrap<UserPreferences>,
+      providesTags: ["UserProfile"],
+    }),
+
+    // ── Update current user's investment preferences
+    updateMyPreferences: builder.mutation<UserPreferences, UpdatePreferencesInput>({
+      query: (body) => ({
+        url: "/users/me/preferences",
+        method: "PUT",
+        body,
+      }),
+      transformResponse: unwrap<UserPreferences>,
+      invalidatesTags: ["UserProfile"],
+    }),
+
     // ── Update user status
     updateUserStatus: builder.mutation<
       UserDetail,
@@ -157,6 +182,8 @@ export const {
   useGetUserInvestmentsQuery,
   useGetUserTransactionsQuery,
   useGetMeQuery,
+  useGetMyPreferencesQuery,
+  useUpdateMyPreferencesMutation,
   useUpdateUserStatusMutation,
   useEditUserMutation,
 } = userApi;

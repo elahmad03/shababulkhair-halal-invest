@@ -4,6 +4,7 @@ import { AppError, NotFoundError } from "../../utils/errors";
 import { KycStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import cloudinary from "../../config/cloudinary";
+import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 import { kycCleanupQueue, kycAuditQueue } from "../../jobs/queues/kyc.queue";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -83,7 +84,7 @@ async function enqueueAuditLog(
       // Deduplicate rapid identical audit events within a 2-second window.
       // jobId pattern: audit:{action}:{actorId}:{kycId} — identical calls
       // within the deduplication window are silently dropped by BullMQ.
-      jobId: `audit:${action}-${actorId}-${kycId ?? "none"}-${Math.floor(Date.now() / 2000)}`,
+      jobId: `audit-${action}-${actorId}-${kycId ?? "none"}-${Math.floor(Date.now() / 2000)}`,
     }
   );
 }
@@ -202,7 +203,12 @@ export class KycService {
 
     if (!kyc) throw new NotFoundError("KYC not found");
 
-    return kyc;
+    return {
+      ...kyc,
+      avatarUrl: signCloudinaryAssetUrl(kyc.avatarUrl),
+      idCardFrontUrl: signCloudinaryAssetUrl(kyc.idCardFrontUrl),
+      idCardBackUrl: signCloudinaryAssetUrl(kyc.idCardBackUrl),
+    };
   }
 
   /**
@@ -261,36 +267,11 @@ export class KycService {
       console.error("[kyc-audit] Failed to enqueue VIEW_DETAIL audit:", err)
     );
 
-    const extractPublicId = (url: string): string | null => {
-      try {
-        const segments = new URL(url).pathname.split("/").filter(Boolean);
-        const vIdx = segments.findIndex((s) => /^v\d+$/.test(s));
-        if (vIdx === -1) return null;
-        return segments.slice(vIdx + 1).join("/");
-      } catch {
-        return null;
-      }
-    };
-
-    const expiresAt = Math.round(Date.now() / 1000) + 60 * 15; // 15 min
-
-    const signUrl = (storedUrl: string | null): string | null => {
-      if (!storedUrl) return null;
-      const publicId = extractPublicId(storedUrl);
-      if (!publicId) return storedUrl;
-      return cloudinary.url(publicId, {
-        type: "authenticated",
-        sign_url: true,
-        expires_at: expiresAt,
-        resource_type: "image",
-      });
-    };
-
     return {
       ...kyc,
-      avatarUrl:      signUrl(kyc.avatarUrl),
-      idCardFrontUrl: signUrl(kyc.idCardFrontUrl),
-      idCardBackUrl:  signUrl(kyc.idCardBackUrl),
+      avatarUrl:      signCloudinaryAssetUrl(kyc.avatarUrl),
+      idCardFrontUrl: signCloudinaryAssetUrl(kyc.idCardFrontUrl),
+      idCardBackUrl:  signCloudinaryAssetUrl(kyc.idCardBackUrl),
     };
   }
 

@@ -55,7 +55,14 @@ export function VenturesTab({ ventures }: VenturesTabProps) {
                 ventures.map((venture) => (
                   <TableRow key={venture.id}>
                     <TableCell className="font-medium">{venture.managedBy}</TableCell>
-                    <TableCell>{venture.ventureName}</TableCell>
+                    <TableCell>
+                      <div>{venture.ventureName}</div>
+                      {venture.businessDescription && (
+                        <div className="text-xs text-muted-foreground line-clamp-1">
+                          {venture.businessDescription}
+                        </div>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {formatCurrency(venture.allocatedAmount)}
                     </TableCell>
