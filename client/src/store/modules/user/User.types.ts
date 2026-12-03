@@ -187,3 +187,11 @@ export interface UserTransactionsResponse {
     pages: number;
   };
 }
+
+export interface UserPreferences {
+  autoReinvest: boolean;
+}
+
+export interface UpdatePreferencesInput {
+  autoReinvest: boolean;
+}

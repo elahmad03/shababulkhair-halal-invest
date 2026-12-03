@@ -29,7 +29,7 @@ export const authMiddleware: RequestHandler = async (
     if (decoded.jti) {
       const isRevoked = await RedisService.isTokenJtiBlacklisted(decoded.jti);
       if (isRevoked) {
-        res.status(403).json({ message: "Token revoked" });
+        res.status(401).json({ message: "Token revoked" });
         return;
       }
     }
@@ -38,7 +38,7 @@ export const authMiddleware: RequestHandler = async (
 
     next();
   } catch {
-    res.status(403).json({ message: "Invalid or expired token" });
+    res.status(401).json({ message: "Invalid or expired token" });
   }
 };
 

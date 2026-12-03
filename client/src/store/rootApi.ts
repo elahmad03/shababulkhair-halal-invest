@@ -22,6 +22,21 @@ const baseQuery = fetchBaseQuery({
   },
 });
 
+const PUBLIC_AUTH_PATHS = new Set([
+  "/auth/refresh",
+  "/auth/sign-in",
+  "/auth/sign-up",
+  "/auth/otp/verify",
+  "/auth/otp/resend",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+]);
+
+function getRequestPath(args: string | FetchArgs): string {
+  const rawUrl = typeof args === "string" ? args : args.url;
+  return rawUrl.split("?")[0];
+}
+
 export const baseQueryWithReauth: BaseQueryFn<
   string | FetchArgs,
   unknown,
@@ -32,15 +47,14 @@ export const baseQueryWithReauth: BaseQueryFn<
   let result = await baseQuery(args, api, extraOptions);
 
   if (result.error?.status === 401) {
-    // Never try to refresh if the refresh endpoint itself returned 401
-    // — session is gone, clearCredentials triggers AuthInitializer redirect
-    const isRefreshEndpoint =
-      typeof args === "object" &&
-      "url" in args &&
-      (args as FetchArgs).url === "/auth/refresh";
+    const requestPath = getRequestPath(args);
 
-    if (isRefreshEndpoint) {
-      api.dispatch(clearCredentials());
+    // Never attempt token refresh when a public auth endpoint returns 401
+    // (e.g. invalid login credentials or missing/expired refresh cookie)
+    if (PUBLIC_AUTH_PATHS.has(requestPath)) {
+      if (requestPath === "/auth/refresh") {
+        api.dispatch(clearCredentials());
+      }
       return result;
     }
 
@@ -54,22 +68,22 @@ export const baseQueryWithReauth: BaseQueryFn<
           extraOptions
         );
 
-        if (refreshResult.data) {
-          // 1. Update the type to include the user object
-          const data = refreshResult.data as { 
-            data: { accessToken: string; user: AuthUser } 
-          };
-          
-          // 2. Dispatch BOTH the token AND the user into Redux!
-          api.dispatch(setCredentials({ 
-            accessToken: data.data.accessToken,
-            user: data.data.user 
-          }));
-          
+        const refreshPayload = refreshResult.data as
+          | { data?: { accessToken?: string; user?: AuthUser } }
+          | undefined;
+
+        if (refreshPayload?.data?.accessToken && refreshPayload.data.user) {
+          api.dispatch(
+            setCredentials({
+              accessToken: refreshPayload.data.accessToken,
+              user: refreshPayload.data.user,
+            })
+          );
+
           // Retry original request with fresh token
           result = await baseQuery(args, api, extraOptions);
         } else {
-          // Refresh failed — clear state, AuthInitializer handles redirect
+          // Refresh failed — clear state, AuthGuard handles redirect
           api.dispatch(clearCredentials());
         }
       } finally {

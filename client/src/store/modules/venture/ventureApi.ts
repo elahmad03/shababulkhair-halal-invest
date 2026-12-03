@@ -185,7 +185,7 @@ export const ventureApi = rootApi.injectEndpoints({
     // PATCH /ventures/profit-entries/:entryId
     // Committee or Admin edits their profit entry
     updateProfitEntry: build.mutation<
-      ApiResponse<any>,
+      ApiResponse<VentureProfitEntry>,
       UpdateProfitEntryRequest
     >({
       query: ({ entryId, ...body }) => ({
@@ -193,7 +193,13 @@ export const ventureApi = rootApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["Ventures", "Cycles"],
+      invalidatesTags: (result, error) => {
+        if (error) return [];
+        const ventureTag = result?.data?.ventureId
+          ? ({ type: "Venture", id: result.data.ventureId } as const)
+          : ("Venture" as const);
+        return [ventureTag, "Ventures", "Cycles"];
+      },
     }),
 
     // DELETE /ventures/:id

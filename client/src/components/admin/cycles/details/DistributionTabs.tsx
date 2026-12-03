@@ -38,11 +38,15 @@ export function DistributionTab({ cycleData }: DistributionTabProps) {
 
   // Parse and strictly validate percentage input with basis-point precision (max 2 decimal places)
   const totalProfitKobo = BigInt(cycleData.profitRealized || 0n);
-  const parsedPct = parseFloat(investorPercentage);
-  const decimalParts = investorPercentage.trim().split(".");
-  const hasValidPrecision = !decimalParts[1] || decimalParts[1].length <= 2;
+  const trimmedPct = investorPercentage.trim();
+  const parsedPct = Number(trimmedPct);
+  const decimalParts = trimmedPct.split(".");
+  const hasValidPrecision =
+    (!decimalParts[1] || decimalParts[1].length <= 2) &&
+    Number.isFinite(parsedPct) &&
+    Number(parsedPct.toFixed(2)) === parsedPct;
   const isValidPct =
-    investorPercentage.trim() !== "" &&
+    trimmedPct !== "" &&
     !isNaN(parsedPct) &&
     isFinite(parsedPct) &&
     parsedPct >= 0 &&
@@ -55,11 +59,12 @@ export function DistributionTab({ cycleData }: DistributionTabProps) {
   const orgShareKobo = isValidPct ? totalProfitKobo - investorPoolKobo : 0n;
 
   const handleDistributeProfit = async () => {
-    const rawPct = parseFloat(investorPercentage);
-    const decimals = investorPercentage.trim().split(".")[1];
+    const trimmed = investorPercentage.trim();
+    const rawPct = Number(trimmed);
+    const decimals = trimmed.split(".")[1];
 
     if (
-      investorPercentage.trim() === "" ||
+      trimmed === "" ||
       isNaN(rawPct) ||
       !isFinite(rawPct) ||
       rawPct < 0 ||
@@ -69,7 +74,10 @@ export function DistributionTab({ cycleData }: DistributionTabProps) {
       return;
     }
 
-    if (decimals && decimals.length > 2) {
+    if (
+      (decimals && decimals.length > 2) ||
+      Number(rawPct.toFixed(2)) !== rawPct
+    ) {
       toast.error("Percentage precision cannot exceed 2 decimal places (basis points)");
       return;
     }

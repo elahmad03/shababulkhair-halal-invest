@@ -34,16 +34,20 @@ interface CommitteeMember {
 
 interface AddAllocationModalProps {
   committeeMembers: CommitteeMember[]
+  isLoadingManagers?: boolean
+  defaultCycleId?: string
   onSuccess?: () => void
 }
 
 const AddAllocationModal = ({
   committeeMembers,
+  isLoadingManagers = false,
+  defaultCycleId,
   onSuccess,
 }: AddAllocationModalProps) => {
   const [open, setOpen] = useState(false)
   const [formData, setFormData] = useState({
-    cycleId: "",
+    cycleId: defaultCycleId ?? "",
     companyName: "",
     managedById: "",
     allocatedAmount: "",
@@ -51,7 +55,7 @@ const AddAllocationModal = ({
   })
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   
-  const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({})
+  const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({ limit: 50 })
   const [createVenture, { isLoading }] = useCreateVentureMutation()
 
   // Filter ACTIVE cycles only
@@ -133,7 +137,7 @@ const AddAllocationModal = ({
 
   const resetForm = () => {
     setFormData({
-      cycleId: "",
+      cycleId: defaultCycleId ?? "",
       companyName: "",
       managedById: "",
       allocatedAmount: "",
@@ -144,7 +148,14 @@ const AddAllocationModal = ({
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen)
-    if (!newOpen) resetForm()
+    if (newOpen) {
+      setFormData((prev) => ({
+        ...prev,
+        cycleId: prev.cycleId || defaultCycleId || "",
+      }))
+    } else {
+      resetForm()
+    }
   }
 
   return (
@@ -237,26 +248,42 @@ const AddAllocationModal = ({
               <Label htmlFor="managedById" className="text-sm font-medium">
                 Venture Manager <span className="text-destructive">*</span>
               </Label>
-              <Select
+                <Select
                 value={formData.managedById}
                 onValueChange={(value) => {
                   setFormData({ ...formData, managedById: value })
                   setFieldErrors({ ...fieldErrors, managedById: "" })
                 }}
-                disabled={isLoading}
+                disabled={isLoading || isLoadingManagers}
               >
                 <SelectTrigger
                   id="managedById"
                   className={fieldErrors.managedById ? "border-destructive" : ""}
                 >
-                  <SelectValue placeholder="Select committee member" />
+                  <SelectValue
+                    placeholder={
+                      isLoadingManagers
+                        ? "Loading committee members..."
+                        : "Select committee member"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  {committeeMembers.map((member) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      {member.firstName} {member.lastName}
-                    </SelectItem>
-                  ))}
+                  {isLoadingManagers ? (
+                    <div className="p-2 text-sm text-muted-foreground">
+                      Loading committee members...
+                    </div>
+                  ) : committeeMembers.length === 0 ? (
+                    <div className="p-2 text-sm text-muted-foreground">
+                      No active committee members found
+                    </div>
+                  ) : (
+                    committeeMembers.map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
+                        {member.firstName} {member.lastName} ({member.email})
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
               {fieldErrors.managedById && (

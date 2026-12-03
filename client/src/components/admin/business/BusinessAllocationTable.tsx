@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -59,9 +59,17 @@ export function BusinessAllocationsTable<TData, TValue>({
   const [profitModalOpen, setProfitModalOpen] = useState(false)
   const [receiptModalOpen, setReceiptModalOpen] = useState(false)
   const [profitEntriesModalOpen, setProfitEntriesModalOpen] = useState(false)
-  const [selectedVenture, setSelectedVenture] = useState<Venture | null>(null)
+  const [selectedVentureId, setSelectedVentureId] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [ventureToDelete, setVentureToDelete] = useState<Venture | null>(null)
+
+  const selectedVenture = useMemo(() => {
+    if (!selectedVentureId) return null
+    return (
+      (data as Venture[]).find((venture) => venture.id === selectedVentureId) ??
+      null
+    )
+  }, [data, selectedVentureId])
 
   const table = useReactTable({
     data,
@@ -81,17 +89,17 @@ export function BusinessAllocationsTable<TData, TValue>({
   })
 
   const handleRecordProfit = (venture: Venture) => {
-    setSelectedVenture(venture)
+    setSelectedVentureId(venture.id)
     setProfitModalOpen(true)
   }
 
   const handleProfitEntries = (venture: Venture) => {
-    setSelectedVenture(venture)
+    setSelectedVentureId(venture.id)
     setProfitEntriesModalOpen(true)
   }
 
   const handleReceipt = (venture: Venture) => {
-    setSelectedVenture(venture)
+    setSelectedVentureId(venture.id)
     setReceiptModalOpen(true)
   }
 
@@ -107,6 +115,9 @@ export function BusinessAllocationsTable<TData, TValue>({
       await deleteVenture(ventureToDelete.id).unwrap()
       toast.success("Venture deleted successfully")
       setDeleteConfirmOpen(false)
+      if (selectedVentureId === ventureToDelete.id) {
+        setSelectedVentureId(null)
+      }
       setVentureToDelete(null)
     } catch (error: any) {
       const message = error?.data?.message || "Failed to delete venture"

@@ -118,7 +118,6 @@ export interface ResetPasswordRequest {
 
 export interface RefreshTokenResponse {
   accessToken: string;
-  refreshToken: string;
   user: AuthUser;
 }
 

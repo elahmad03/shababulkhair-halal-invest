@@ -49,7 +49,7 @@ export const adminKycApi = rootApi.injectEndpoints({
         url: `/kyc/approve/${kycId}`,
         method: "PATCH",
       }),
-      invalidatesTags: ["Kyc"],
+      invalidatesTags: ["Kyc", "Users", "Dashboard"],
     }),
 
     // Reject a KYC submission
@@ -59,7 +59,7 @@ export const adminKycApi = rootApi.injectEndpoints({
         method: "PATCH",
         body: { reason },
       }),
-      invalidatesTags: ["Kyc"],
+      invalidatesTags: ["Kyc", "Users", "Dashboard"],
     }),
   }),
   overrideExisting: process.env.NODE_ENV !== "production",

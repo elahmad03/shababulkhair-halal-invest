@@ -16,7 +16,9 @@ export const columns: ColumnDef<Venture>[] = [
           {row.getValue("companyName")}
         </div>
         <div className="text-xs text-muted-foreground sm:hidden mt-1">
-          {row.original.managedBy.firstName} {row.original.managedBy.lastName}
+          {row.original.managedBy
+            ? `${row.original.managedBy.firstName} ${row.original.managedBy.lastName}`
+            : "—"}
         </div>
       </div>
     ),
@@ -28,7 +30,7 @@ export const columns: ColumnDef<Venture>[] = [
       const manager = row.original.managedBy
       return (
         <div className="text-sm hidden sm:table-cell min-w-[140px]">
-          {manager.firstName} {manager.lastName}
+          {manager ? `${manager.firstName} ${manager.lastName}` : "—"}
         </div>
       )
     },
@@ -40,7 +42,7 @@ export const columns: ColumnDef<Venture>[] = [
       const cycle = row.original.cycle
       return (
         <div className="text-sm text-muted-foreground hidden lg:table-cell min-w-[140px]">
-          {cycle.cycleName}
+          {cycle?.cycleName ?? "—"}
         </div>
       )
     },

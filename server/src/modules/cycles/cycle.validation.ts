@@ -94,10 +94,7 @@ export const distributeProfitSchema = z.object({
     .min(0, { message: "Investor profit percentage must be >= 0" })
     .max(100, { message: "Investor profit percentage must be <= 100" })
     .refine(
-      (val) => {
-        const decimals = val.toString().split(".")[1];
-        return !decimals || decimals.length <= 2;
-      },
+      (val) => Number.isFinite(val) && Number(val.toFixed(2)) === val,
       { message: "Investor profit percentage cannot exceed 2 decimal places" }
     ),
 

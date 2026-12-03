@@ -299,6 +299,8 @@ export default class VentureService {
       orderBy: { companyName: "asc" },
       include: {
         managedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+        agreementUploadedBy: { select: { id: true, firstName: true, lastName: true } },
+        cycle: { select: { id: true, cycleName: true, status: true } },
       },
     });
 

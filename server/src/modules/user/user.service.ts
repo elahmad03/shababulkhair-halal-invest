@@ -1,5 +1,6 @@
 import { prisma } from "../../config/prisma";
 import { BadRequestError, NotFoundError } from "../../utils/errors";
+import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 import { UserRole, AccountStatus, KycStatus } from "@prisma/client";
 
 interface ListUsersFilters {
@@ -175,10 +176,14 @@ class UserService {
     const activeKyc = user.kycProfiles.find((p) => p.isActive) || user.kycProfiles[0] || null;
     const { kycProfiles, investments, transactions, wallet, password, emailVerifiedAt, ...userRest } = user;
 
+    const signedAvatarUrl = signCloudinaryAssetUrl(activeKyc?.avatarUrl);
+    const signedFrontUrl = signCloudinaryAssetUrl(activeKyc?.idCardFrontUrl);
+    const signedBackUrl = signCloudinaryAssetUrl(activeKyc?.idCardBackUrl);
+
     return {
       ...userRest,
       isEmailVerified: user.isEmailVerified,
-      avatarUrl: activeKyc?.avatarUrl || null,
+      avatarUrl: signedAvatarUrl,
       kyc: activeKyc
         ? {
             id: activeKyc.id,
@@ -190,7 +195,7 @@ class UserService {
             submissionDate: activeKyc.submittedAt,
             submittedAt: activeKyc.submittedAt,
             rejectionReason: activeKyc.rejectedReason,
-            avatarUrl: activeKyc.avatarUrl,
+            avatarUrl: signedAvatarUrl,
             streetAddress: activeKyc.streetAddress,
             address: activeKyc.streetAddress,
             city: activeKyc.city,
@@ -201,10 +206,10 @@ class UserService {
             dateOfBirth: activeKyc.dateOfBirth,
             governmentIdType: activeKyc.governmentIdType,
             idType: activeKyc.governmentIdType,
-            idCardFrontUrl: activeKyc.idCardFrontUrl,
-            idDocumentUrl: activeKyc.idCardFrontUrl,
-            idCardBackUrl: activeKyc.idCardBackUrl,
-            proofOfAddressUrl: activeKyc.idCardBackUrl,
+            idCardFrontUrl: signedFrontUrl,
+            idDocumentUrl: signedFrontUrl,
+            idCardBackUrl: signedBackUrl,
+            proofOfAddressUrl: signedBackUrl,
             nextOfKinName: activeKyc.nextOfKinName,
             nextOfKinRelationship: activeKyc.nextOfKinRelationship,
             nextOfKinPhone: activeKyc.nextOfKinPhone,
