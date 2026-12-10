@@ -11,8 +11,8 @@ export default function WalletDashboard() {
   if (isLoading) return <WalletSkeleton />;
   if (isError || !data?.data) {
     return (
-      <div className="p-6 text-center text-red-500 bg-red-50 rounded-lg">
-        Failed to load wallet data. <button onClick={refetch} className="underline">Try again</button>
+      <div className="p-6 text-center text-destructive bg-destructive/10 rounded-lg">
+        Failed to load wallet data. <button onClick={() => refetch()} className="underline">Try again</button>
       </div>
     );
   }
@@ -25,7 +25,9 @@ export default function WalletDashboard() {
       <div className="lg:col-span-1 space-y-6">
         <WalletOverview 
           balanceKobo={wallet.balanceKobo} 
-          lockedBalanceKobo={wallet.lockedBalanceKobo} 
+          lockedBalanceKobo={wallet.lockedBalanceKobo}
+          activeCycleLockedKobo={wallet.activeCycleLockedKobo}
+          pendingWithdrawalKobo={wallet.pendingWithdrawalKobo}
         />
       </div>
 

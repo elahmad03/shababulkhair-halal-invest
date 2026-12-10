@@ -34,6 +34,7 @@ interface CommitteeMember {
   firstName: string
   lastName: string
   email: string
+  role?: string
 }
 
 interface AddAllocationModalProps {
@@ -325,24 +326,25 @@ const AddAllocationModal = ({
                   <SelectValue
                     placeholder={
                       isLoadingManagers
-                        ? "Loading committee members..."
-                        : "Select committee member"
+                        ? "Loading managers..."
+                        : "Select committee or admin manager"
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
                   {isLoadingManagers ? (
                     <div className="p-2 text-sm text-muted-foreground">
-                      Loading committee members...
+                      Loading managers...
                     </div>
                   ) : committeeMembers.length === 0 ? (
                     <div className="p-2 text-sm text-muted-foreground">
-                      No active committee members found
+                      No active committee or admin users found
                     </div>
                   ) : (
                     committeeMembers.map((member) => (
                       <SelectItem key={member.id} value={member.id}>
                         {member.firstName} {member.lastName} ({member.email})
+                        {member.role === "ADMIN" ? " · Admin" : ""}
                       </SelectItem>
                     ))
                   )}

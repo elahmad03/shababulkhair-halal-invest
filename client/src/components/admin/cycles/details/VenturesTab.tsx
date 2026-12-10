@@ -67,8 +67,8 @@ export function VenturesTab({ ventures }: VenturesTabProps) {
                       {formatCurrency(venture.allocatedAmount)}
                     </TableCell>
                     <TableCell className="text-primary font-semibold">
-                      {venture.profitRealized
-                        ? `${formatCurrency(venture.profitRealized)}`
+                      {venture.profitRealized != null
+                        ? formatCurrency(venture.profitRealized)
                         : "N/A"}
                     </TableCell>
                     <TableCell>

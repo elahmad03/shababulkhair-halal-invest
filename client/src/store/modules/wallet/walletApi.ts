@@ -6,6 +6,8 @@ export interface WalletBalance {
   balanceKobo: string;
   lockedBalanceKobo: string;
   totalKobo: string;
+  activeCycleLockedKobo?: string;
+  pendingWithdrawalKobo?: string;
 }
 
 export interface WalletTransaction {
@@ -21,6 +23,8 @@ export interface WalletTransaction {
 export interface WalletSummary {
   balanceKobo: string;
   lockedBalanceKobo: string;
+  activeCycleLockedKobo?: string;
+  pendingWithdrawalKobo?: string;
   recentTransactions: WalletTransaction[];
 }
 

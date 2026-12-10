@@ -214,6 +214,9 @@ export default function ProfilePage() {
 
   const walletBalanceKobo = walletResponse?.data?.balanceKobo ?? user.wallet?.balance ?? 0;
   const lockedBalanceKobo = walletResponse?.data?.lockedBalanceKobo ?? "0";
+  const activeCycleLockedKobo =
+    walletResponse?.data?.activeCycleLockedKobo ?? lockedBalanceKobo;
+  const pendingWithdrawalKobo = walletResponse?.data?.pendingWithdrawalKobo ?? "0";
   const investments = historyResponse?.data ?? [];
   const transactions = ledgerResponse?.data?.data ?? [];
   const ledgerTotal = ledgerResponse?.data?.meta?.total ?? user._count?.ledgerEntries ?? 0;
@@ -394,8 +397,13 @@ export default function ProfilePage() {
                     {formatKobo(walletBalanceKobo)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Locked in cycles: <span className="font-mono">{formatKobo(lockedBalanceKobo)}</span>
+                    In active cycles: <span className="font-mono">{formatKobo(activeCycleLockedKobo)}</span>
                   </p>
+                  {BigInt(pendingWithdrawalKobo || "0") > 0n && (
+                    <p className="text-xs text-muted-foreground">
+                      Pending withdrawal: <span className="font-mono">{formatKobo(pendingWithdrawalKobo)}</span>
+                    </p>
+                  )}
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
                   <WalletIcon className="h-5 w-5 text-muted-foreground" />

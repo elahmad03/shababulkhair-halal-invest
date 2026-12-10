@@ -71,17 +71,47 @@ export default class WalletService {
   // WALLET RETRIEVAL
   // ==========================================
 
+  private static async getLockedBreakdown(userId: string) {
+    const [cycleAgg, withdrawalAgg] = await Promise.all([
+      prisma.shareholderInvestment.aggregate({
+        where: {
+          userId,
+          cycle: {
+            status: { not: CycleStatus.COMPLETED },
+          },
+        },
+        _sum: { amountInvestedKobo: true },
+      }),
+      prisma.disbursementRequest.aggregate({
+        where: {
+          userId,
+          status: DisbursementStatus.PENDING,
+        },
+        _sum: { amountKobo: true },
+      }),
+    ]);
+
+    return {
+      activeCycleLockedKobo: (cycleAgg._sum.amountInvestedKobo ?? 0n).toString(),
+      pendingWithdrawalKobo: (withdrawalAgg._sum.amountKobo ?? 0n).toString(),
+    };
+  }
+
   static async getWallet(userId: string) {
-    const wallet = await prisma.wallet.upsert({
-      where: { userId },
-      create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
-      update: {},
-    });
+    const [wallet, breakdown] = await Promise.all([
+      prisma.wallet.upsert({
+        where: { userId },
+        create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
+        update: {},
+      }),
+      this.getLockedBreakdown(userId),
+    ]);
 
     return {
       balanceKobo: wallet.balanceKobo.toString(),
       lockedBalanceKobo: wallet.lockedBalanceKobo.toString(),
       totalKobo: (wallet.balanceKobo + wallet.lockedBalanceKobo).toString(),
+      ...breakdown,
     };
   }
 
@@ -90,28 +120,31 @@ export default class WalletService {
   // ==========================================
 
   static async getWalletSummary(userId: string) {
-    const wallet = await prisma.wallet.upsert({
-      where: { userId },
-      create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
-      update: {},
-    });
-
-    const recentTransactions = await prisma.transaction.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: {
-        id: true,
-        transactionType: true,
-        amountKobo: true,
-        transactionStatus: true,
-        createdAt: true,
-      },
-    });
+    const [wallet, breakdown, recentTransactions] = await Promise.all([
+      prisma.wallet.upsert({
+        where: { userId },
+        create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
+        update: {},
+      }),
+      this.getLockedBreakdown(userId),
+      prisma.transaction.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          transactionType: true,
+          amountKobo: true,
+          transactionStatus: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
     return {
       balanceKobo: wallet.balanceKobo.toString(),
       lockedBalanceKobo: wallet.lockedBalanceKobo.toString(),
+      ...breakdown,
       recentTransactions: recentTransactions.map((tx) => ({
         ...tx,
         amountKobo: tx.amountKobo.toString(),

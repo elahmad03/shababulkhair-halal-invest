@@ -487,7 +487,7 @@ model Notification {
 model UserPreference {
   id           String  @id @default(uuid()) @db.Uuid
   userId       String  @unique @db.Uuid @map("user_id")
-  autoReinvest Boolean @default(false) @map("auto_reinvest")
+  autoReinvest Boolean @default(true) @map("auto_reinvest")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

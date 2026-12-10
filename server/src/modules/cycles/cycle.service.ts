@@ -6,12 +6,14 @@
 import {
   CycleStatus,
   DistributionStatus,
+  KycStatus,
   Prisma,
   TransactionStatus,
   TransactionType,
   LedgerEntryType,
 } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { ForbiddenError } from "../../utils/errors";
 import { notifyCycleOpened, notifyCycleClosed } from "./cycle.notifications";
 import type {
   CreateCycleInput,
@@ -24,6 +26,63 @@ import { autoInvestQueue } from "../../jobs/queues/autoInvest.queue";
 import { toKobo } from "../shared/money";
 import { serializeBigInts } from "../shared/serializer";
 import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return "***";
+  if (local.length >= 4) {
+    return `${local.slice(0, 2)}***${local.slice(-2)}@${domain}`;
+  }
+  if (local.length >= 2) {
+    return `${local[0]}***${local.slice(-1)}@${domain}`;
+  }
+  return `***@${domain}`;
+}
+
+function maskPhone(phone: string): string {
+  const trimmed = phone.trim();
+  if (trimmed.length >= 6) {
+    return `${trimmed.slice(0, 3)}***${trimmed.slice(-3)}`;
+  }
+  return "***";
+}
+
+function maskContact(email?: string | null, phoneNumber?: string | null): string | null {
+  if (email && email.trim()) return maskEmail(email.trim());
+  if (phoneNumber && phoneNumber.trim()) return maskPhone(phoneNumber.trim());
+  return null;
+}
+
+interface InvestmentUserRaw {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phoneNumber: string | null;
+  role: string;
+}
+
+function maskInvestmentUser<T extends { user?: InvestmentUserRaw }>(inv: T) {
+  if (!inv.user) return inv;
+  const { email, phoneNumber, ...safeUser } = inv.user;
+  return {
+    ...inv,
+    user: {
+      ...safeUser,
+      contact: maskContact(email, phoneNumber),
+    },
+  };
+}
+
+export interface AutoInvestUserResult {
+  status: "INVESTED" | "SKIPPED";
+  reason?: "INELIGIBLE" | "ZERO_BALANCE" | "BELOW_ONE_SHARE";
+  cycleName: string;
+  sharesAdded: number;
+  totalShares: number;
+  amountInvestedKobo: string;
+  alreadyProcessed?: boolean;
+}
 
 export default class CycleService {
   // ── CREATE ────────────────────────────────────────────────────────────────
@@ -126,25 +185,6 @@ export default class CycleService {
         endDate: updated.fundingClosesAt ?? updated.activeEndsAt,
       });
 
-      // Fire-and-forget: enqueue auto-invest job for opted-in members.
-      // jobId = cycleId ensures this job is deduplicated — safe if called twice.
-      autoInvestQueue
-        .add(
-          "auto-invest",
-          { cycleId: updated.id },
-          {
-            jobId: `auto-invest-${updated.id}`,
-            attempts: 3,
-            backoff: { type: "exponential", delay: 5000 },
-          }
-        )
-        .catch((err) => {
-          console.error(
-            `[CycleService] Failed to enqueue autoInvest job for cycle ${updated.id}:`,
-            err
-          );
-        });
-
       return serializeBigInts(updated);
     }
 
@@ -168,6 +208,25 @@ export default class CycleService {
         cycleId: updated.id,
         cycleName: updated.cycleName,
       });
+
+      // Fire-and-forget: enqueue auto-invest job for opted-in members when cycle activates.
+      // jobId = auto-invest-{cycleId} deduplicates the job — safe if called twice.
+      autoInvestQueue
+        .add(
+          "auto-invest",
+          { cycleId: updated.id },
+          {
+            jobId: `auto-invest-${updated.id}`,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
+          }
+        )
+        .catch((err) => {
+          console.error(
+            `[CycleService] Failed to enqueue autoInvest job for cycle ${updated.id}:`,
+            err
+          );
+        });
 
       return serializeBigInts(updated);
     }
@@ -459,6 +518,96 @@ export default class CycleService {
 
   // ── SHARE PURCHASE / INVEST ───────────────────────────────────────────────
 
+  private static async recordCycleInvestment(
+    tx: Prisma.TransactionClient,
+    params: {
+      userId: string;
+      cycleId: string;
+      cycleName: string;
+      pricePerShareKobo: bigint;
+      amountToInvestKobo: bigint;
+      finalShares: bigint;
+      hasExistingInvestment: boolean;
+      narration: string;
+      idempotencyKey?: string;
+    }
+  ) {
+    const {
+      userId,
+      cycleId,
+      pricePerShareKobo,
+      amountToInvestKobo,
+      finalShares,
+      hasExistingInvestment,
+      narration,
+      idempotencyKey,
+    } = params;
+
+    await tx.wallet.update({
+      where: { userId },
+      data: {
+        balanceKobo: { decrement: amountToInvestKobo },
+        lockedBalanceKobo: { increment: amountToInvestKobo },
+      },
+    });
+
+    const investment = hasExistingInvestment
+      ? await tx.shareholderInvestment.update({
+          where: { userId_cycleId: { userId, cycleId } },
+          data: {
+            sharesAllocated: finalShares,
+            amountInvestedKobo: { increment: amountToInvestKobo },
+          },
+        })
+      : await tx.shareholderInvestment.create({
+          data: {
+            userId,
+            cycleId,
+            sharesAllocated: finalShares,
+            amountInvestedKobo: amountToInvestKobo,
+          },
+        });
+
+    await tx.transaction.create({
+      data: {
+        userId,
+        transactionType: TransactionType.SHARE_PURCHASE,
+        amountKobo: amountToInvestKobo,
+        transactionStatus: TransactionStatus.COMPLETED,
+        narration,
+        relatedEntityType: "INVESTMENT_CYCLE",
+        relatedEntityId: cycleId,
+      },
+    });
+
+    const result = serializeBigInts({
+      investment,
+      investmentId: investment.id,
+      sharesAllocated: investment.sharesAllocated,
+      amountInvestedKobo: investment.amountInvestedKobo,
+      pricePerShareKobo,
+      totalCostKobo: amountToInvestKobo,
+    });
+
+    if (idempotencyKey) {
+      const jsonSafe = JSON.parse(
+        JSON.stringify(result, (_key, val) =>
+          typeof val === "bigint" ? val.toString() : val
+        )
+      ) as Prisma.InputJsonValue;
+
+      await tx.idempotencyKey.update({
+        where: { key: idempotencyKey },
+        data: {
+          responseCode: 200,
+          responseBody: jsonSafe,
+        },
+      });
+    }
+
+    return result;
+  }
+
   static async purchaseShares(
     userId: string,
     cycleId: string,
@@ -501,6 +650,19 @@ export default class CycleService {
           );
         }
 
+        const verifiedKyc = await tx.kycProfile.findFirst({
+          where: {
+            userId,
+            isActive: true,
+            kycStatus: KycStatus.VERIFIED,
+          },
+          select: { id: true },
+        });
+
+        if (!verifiedKyc) {
+          throw new ForbiddenError("KYC verification is required before purchasing shares.");
+        }
+
         const qty = BigInt(quantity);
         const totalCost = cycle.pricePerShareKobo * qty;
         const wallet = await tx.wallet.findUnique({ where: { userId } });
@@ -512,75 +674,188 @@ export default class CycleService {
           throw new Error("Insufficient wallet balance for this share purchase.");
         }
 
-        // Lock funds
-        await tx.wallet.update({
-          where: { userId },
-          data: {
-            balanceKobo: { decrement: totalCost },
-            lockedBalanceKobo: { increment: totalCost },
+        const existing = await tx.shareholderInvestment.findUnique({
+          where: { userId_cycleId: { userId, cycleId } },
+        });
+
+        const finalShares = (existing?.sharesAllocated ?? 0n) + qty;
+
+        return this.recordCycleInvestment(tx, {
+          userId,
+          cycleId,
+          cycleName: cycle.cycleName,
+          pricePerShareKobo: cycle.pricePerShareKobo,
+          amountToInvestKobo: totalCost,
+          finalShares,
+          hasExistingInvestment: Boolean(existing),
+          narration: `${quantity} share(s) in ${cycle.cycleName}`,
+          idempotencyKey,
+        });
+      },
+      { isolationLevel: "Serializable" }
+    );
+  }
+
+  /**
+   * Auto-invest 100% of a member's available wallet balance when a cycle transitions to ACTIVE.
+   * No leftovers: all wallet.balanceKobo is invested whenever total shares in the cycle > 0
+   * (either because they already hold shares in the cycle or balanceKobo >= pricePerShareKobo).
+   */
+  static async autoInvestForUser(
+    userId: string,
+    cycleId: string,
+    idempotencyKey: string
+  ): Promise<AutoInvestUserResult> {
+    return await prisma.$transaction(
+      async (tx) => {
+        const keyRecord = await tx.idempotencyKey.findUnique({
+          where: { key: idempotencyKey },
+        });
+
+        if (keyRecord) {
+          if (keyRecord.responseBody) {
+            const cached = keyRecord.responseBody as Record<string, unknown>;
+            return {
+              status: "INVESTED",
+              cycleName: String(cached.cycleName ?? ""),
+              sharesAdded: Number(cached.sharesAdded ?? 0),
+              totalShares: Number(cached.sharesAllocated ?? 0),
+              amountInvestedKobo: String(cached.totalCostKobo ?? "0"),
+              alreadyProcessed: true,
+            };
+          }
+          throw new Error("Transaction is currently being processed. Please wait.");
+        }
+
+        const cycle = await tx.investmentCycle.findUnique({
+          where: { id: cycleId },
+          select: { id: true, status: true, pricePerShareKobo: true, cycleName: true },
+        });
+
+        if (!cycle) throw new Error("Cycle not found");
+        if (cycle.status !== CycleStatus.ACTIVE) {
+          throw new Error(
+            `Auto-invest requires cycle to be ACTIVE — current status is "${cycle.status}"`
+          );
+        }
+        if (cycle.pricePerShareKobo <= 0n) {
+          throw new Error("Cycle has invalid pricePerShareKobo");
+        }
+
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: {
+            status: true,
+            preferences: { select: { autoReinvest: true } },
+            kycProfiles: {
+              where: { isActive: true, kycStatus: KycStatus.VERIFIED },
+              select: { id: true },
+              take: 1,
+            },
           },
         });
+
+        if (
+          !user ||
+          user.status !== "ACTIVE" ||
+          !user.preferences?.autoReinvest ||
+          user.kycProfiles.length === 0
+        ) {
+          return {
+            status: "SKIPPED",
+            reason: "INELIGIBLE",
+            cycleName: cycle.cycleName,
+            sharesAdded: 0,
+            totalShares: 0,
+            amountInvestedKobo: "0",
+          };
+        }
+
+        const wallet = await tx.wallet.findUnique({ where: { userId } });
+        if (!wallet || wallet.balanceKobo <= 0n) {
+          return {
+            status: "SKIPPED",
+            reason: "ZERO_BALANCE",
+            cycleName: cycle.cycleName,
+            sharesAdded: 0,
+            totalShares: 0,
+            amountInvestedKobo: "0",
+          };
+        }
 
         const existing = await tx.shareholderInvestment.findUnique({
           where: { userId_cycleId: { userId, cycleId } },
         });
 
-        const investment = existing
-          ? await tx.shareholderInvestment.update({
-              where: { userId_cycleId: { userId, cycleId } },
-              data: {
-                sharesAllocated: { increment: qty },
-                amountInvestedKobo: { increment: totalCost },
-              },
-            })
-          : await tx.shareholderInvestment.create({
-              data: {
-                userId,
-                cycleId,
-                sharesAllocated: qty,
-                amountInvestedKobo: totalCost,
-              },
-            });
+        const amountToInvestKobo = wallet.balanceKobo;
+        const existingAmount = existing?.amountInvestedKobo ?? 0n;
+        const existingShares = existing?.sharesAllocated ?? 0n;
+        const newTotalAmount = existingAmount + amountToInvestKobo;
+        const computedTotalShares = newTotalAmount / cycle.pricePerShareKobo;
+        const finalShares =
+          computedTotalShares > existingShares ? computedTotalShares : existingShares;
 
-        await tx.transaction.create({
+        if (finalShares <= 0n) {
+          return {
+            status: "SKIPPED",
+            reason: "BELOW_ONE_SHARE",
+            cycleName: cycle.cycleName,
+            sharesAdded: 0,
+            totalShares: 0,
+            amountInvestedKobo: "0",
+          };
+        }
+
+        const sharesAdded = finalShares - existingShares;
+
+        await tx.idempotencyKey.create({
           data: {
+            key: idempotencyKey,
             userId,
-            transactionType: TransactionType.SHARE_PURCHASE,
-            amountKobo: totalCost,
-            transactionStatus: TransactionStatus.COMPLETED,
-            narration: `${quantity} share(s) in ${cycle.cycleName}`,
-            relatedEntityType: "INVESTMENT_CYCLE",
-            relatedEntityId: cycleId,
+            requestMethod: "JOB",
+            requestPath: `/jobs/auto-invest/${cycleId}`,
           },
         });
 
-        const result = serializeBigInts({
-          investment,
-          investmentId: investment.id,
-          sharesAllocated: investment.sharesAllocated,
-          amountInvestedKobo: investment.amountInvestedKobo,
+        const recordResult = await this.recordCycleInvestment(tx, {
+          userId,
+          cycleId,
+          cycleName: cycle.cycleName,
           pricePerShareKobo: cycle.pricePerShareKobo,
-          totalCostKobo: totalCost,
+          amountToInvestKobo,
+          finalShares,
+          hasExistingInvestment: Boolean(existing),
+          narration: `Auto-invest in ${cycle.cycleName} (${sharesAdded} new share(s), ${finalShares} total share(s))`,
         });
 
-        // Save result payload to idempotency record
-        if (idempotencyKey) {
-          const jsonSafe = JSON.parse(
-            JSON.stringify(result, (_key, val) =>
-              typeof val === "bigint" ? val.toString() : val
-            )
-          ) as Prisma.InputJsonValue;
+        const responsePayload = {
+          ...recordResult,
+          cycleName: cycle.cycleName,
+          sharesAdded: Number(sharesAdded),
+        };
 
-          await tx.idempotencyKey.update({
-            where: { key: idempotencyKey },
-            data: {
-              responseCode: 200,
-              responseBody: jsonSafe,
-            },
-          });
-        }
+        const jsonSafe = JSON.parse(
+          JSON.stringify(responsePayload, (_key, val) =>
+            typeof val === "bigint" ? val.toString() : val
+          )
+        ) as Prisma.InputJsonValue;
 
-        return result;
+        await tx.idempotencyKey.update({
+          where: { key: idempotencyKey },
+          data: {
+            responseCode: 200,
+            responseBody: jsonSafe,
+          },
+        });
+
+        return {
+          status: "INVESTED",
+          cycleName: cycle.cycleName,
+          sharesAdded: Number(sharesAdded),
+          totalShares: Number(finalShares),
+          amountInvestedKobo: amountToInvestKobo.toString(),
+          alreadyProcessed: false,
+        };
       },
       { isolationLevel: "Serializable" }
     );
@@ -652,7 +927,14 @@ export default class CycleService {
               investments: {
                 include: {
                   user: {
-                    select: { id: true, firstName: true, lastName: true, email: true },
+                    select: {
+                      id: true,
+                      firstName: true,
+                      lastName: true,
+                      email: true,
+                      phoneNumber: true,
+                      role: true,
+                    },
                   },
                 },
                 orderBy: { createdAt: "desc" },
@@ -680,8 +962,17 @@ export default class CycleService {
       },
     });
     if (!cycle) throw new Error("Cycle not found");
+    const rawInvestments = (cycle as typeof cycle & {
+      investments?: Array<Record<string, unknown> & { user?: InvestmentUserRaw }>;
+    }).investments;
+
+    const maskedInvestments = Array.isArray(rawInvestments)
+      ? rawInvestments.map(maskInvestmentUser)
+      : undefined;
+
     return serializeBigInts({
       ...cycle,
+      ...(maskedInvestments ? { investments: maskedInvestments } : {}),
       businessVentures: cycle.businessVentures.map((v) => ({
         ...v,
         agreementReceiptUrl: signCloudinaryAssetUrl(v.agreementReceiptUrl),
@@ -743,6 +1034,7 @@ export default class CycleService {
               lastName: true,
               email: true,
               phoneNumber: true,
+              role: true,
             },
           },
         },
@@ -758,7 +1050,7 @@ export default class CycleService {
     ]);
 
     return serializeBigInts({
-      investments,
+      investments: investments.map(maskInvestmentUser),
       total,
       page,
       limit,
