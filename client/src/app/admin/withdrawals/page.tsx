@@ -8,16 +8,7 @@ import { Button } from '@/components/ui/button';
 import { StatusTabs } from '@/components/admin/withdrawals/StatusTab';
 import { WithdrawalsTable } from '@/components/admin/withdrawals/WithdrawalsTable';
 import { useListWithdrawalsQuery } from '@/store/modules/wallet/walletApi';
-import type { WithdrawalRecord } from '@/store/modules/wallet/walletApi';
 import { Card, CardContent } from '@/components/ui/card';
-
-// Map from API status to local status type
-const statusMap: Record<string, "pending" | "approved" | "processed" | "rejected"> = {
-  PENDING: "pending",
-  APPROVED: "approved",
-  PROCESSED: "processed",
-  REJECTED: "rejected",
-};
 
 const reverseStatusMap: Record<"pending" | "approved" | "processed" | "rejected", "PENDING" | "APPROVED" | "TRANSFERRED" | "REJECTED"> = {
   pending: "PENDING",
@@ -118,7 +109,10 @@ export default function AdminWithdrawalsPage() {
         <div className="mb-6">
           <StatusTabs
             activeStatus={activeStatus}
-            onChange={setActiveStatus}
+            onChange={(status) => {
+              setActiveStatus(status);
+              setPage(1);
+            }}
             counts={statusCounts}
           />
         </div>

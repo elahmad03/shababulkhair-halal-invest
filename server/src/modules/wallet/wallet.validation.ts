@@ -12,9 +12,18 @@ export const withdrawSchema = z.object({
     .int("Amount must be a whole number (in kobo)")
     .positive("Amount must be greater than zero"),
   disbursementType: z.enum(["WALLET_BALANCE", "PROFIT_ONLY", "FULL_DIVESTMENT"]).default("WALLET_BALANCE"),
-  bankAccountId: z.string().min(1, "Please select a bank account"), 
+  bankAccountId: z.string().uuid("Invalid bank account ID").optional(),
+  bankName: z.string().trim().min(1, "Bank name is required").optional(),
+  accountNumber: z.string().trim().min(1, "Account number is required").max(20, "Account number cannot exceed 20 characters").optional(),
+  accountName: z.string().trim().min(1, "Account name is required").optional(),
   relatedCycleId: z.string().uuid().optional().nullable(),
-});
+}).refine(
+  (data) => Boolean(data.bankAccountId) || (Boolean(data.bankName) && Boolean(data.accountNumber) && Boolean(data.accountName)),
+  {
+    message: "Please provide a bank account ID or full bank account details",
+    path: ["bankAccountId"],
+  }
+);
 
 export const adminAdjustSchema = z.object({
   userId: z.string().uuid("Invalid user ID"),
@@ -37,9 +46,11 @@ export const listWithdrawalsSchema = z.object({
 
 export const resolveWithdrawalSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED"]),
-  adminNotes: z.string().optional(),
+  adminNotes: z.string().trim().optional(),
+  rejectionReason: z.string().trim().optional(),
 }).refine((data) => {
-  if (data.status === "REJECTED" && (!data.adminNotes || data.adminNotes.trim() === "")) {
+  const note = data.adminNotes || data.rejectionReason;
+  if (data.status === "REJECTED" && (!note || note.trim() === "")) {
     return false;
   }
   return true;

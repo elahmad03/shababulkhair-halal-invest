@@ -8,6 +8,8 @@ import {
 import crypto from "crypto";
 import { prisma } from "../../config/prisma";
 import { env } from "../../config";
+import { BadRequestError, ConflictError, NotFoundError } from "../../utils/errors";
+import type { WithdrawInput } from "./wallet.validation";
 
 const PAYSTACK_SECRET_KEY = env.PAYSTACK_SECRET_KEY || "";
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
@@ -253,12 +255,7 @@ export default class WalletService {
 
   static async requestWithdrawal(
     userId: string,
-    data: {
-      amountKobo: number;
-      disbursementType: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
-      bankAccountId: string;
-      relatedCycleId?: string | undefined| null;
-    }
+    data: WithdrawInput
   ) {
     const amountKobo = BigInt(data.amountKobo);
 
@@ -266,15 +263,47 @@ export default class WalletService {
       const wallet = await tx.wallet.findUnique({ where: { userId } });
 
       if (!wallet || wallet.balanceKobo === 0n) {
-        throw new Error("Nothing to withdraw");
+        throw new BadRequestError("Nothing to withdraw");
       }
 
       if (wallet.balanceKobo < amountKobo) {
-        throw new Error("Insufficient funds");
+        throw new BadRequestError("Insufficient funds");
       }
 
       if (wallet.balanceKobo - amountKobo < 0n) {
-        throw new Error("Wallet balance cannot go negative");
+        throw new BadRequestError("Wallet balance cannot go negative");
+      }
+
+      let resolvedBankAccountId: string;
+
+      if (data.bankAccountId) {
+        const existingBank = await tx.bankAccount.findFirst({
+          where: { id: data.bankAccountId, userId },
+        });
+        if (!existingBank) {
+          throw new NotFoundError("Bank account not found");
+        }
+        resolvedBankAccountId = existingBank.id;
+      } else {
+        const bankAccount = await tx.bankAccount.upsert({
+          where: {
+            userId_accountNumber: {
+              userId,
+              accountNumber: data.accountNumber!,
+            },
+          },
+          create: {
+            userId,
+            bankName: data.bankName!,
+            accountNumber: data.accountNumber!,
+            accountName: data.accountName!,
+          },
+          update: {
+            bankName: data.bankName!,
+            accountName: data.accountName!,
+          },
+        });
+        resolvedBankAccountId = bankAccount.id;
       }
 
       await tx.wallet.update({
@@ -290,7 +319,7 @@ export default class WalletService {
           userId,
           amountKobo,
           disbursementType: data.disbursementType as DisbursementType,
-          bankAccountId: data.bankAccountId,
+          bankAccountId: resolvedBankAccountId,
           relatedCycleId: data.relatedCycleId || null,
           status: DisbursementStatus.PENDING,
         },
@@ -300,6 +329,7 @@ export default class WalletService {
         requestId: request.id,
         status: request.status,
         amountKobo: request.amountKobo.toString(),
+        disbursementType: request.disbursementType,
       };
     });
   }
@@ -317,11 +347,11 @@ export default class WalletService {
       });
 
       if (!existingRequest) {
-        throw new Error("Withdrawal request not found");
+        throw new NotFoundError("Withdrawal request not found");
       }
 
       if (existingRequest.status !== DisbursementStatus.PENDING) {
-        throw new Error("Invalid or already processed request");
+        throw new ConflictError("Invalid or already processed request");
       }
 
       if (status === "APPROVED") {
@@ -336,7 +366,7 @@ export default class WalletService {
 
           if (relatedCycle) {
             if (relatedCycle.status !== CycleStatus.COMPLETED) {
-              throw new Error("Cannot approve full divestment request until related cycle is COMPLETED");
+              throw new BadRequestError("Cannot approve full divestment request until related cycle is COMPLETED");
             }
           } else {
             // Check if user has active/closing investments in any cycle
@@ -351,7 +381,7 @@ export default class WalletService {
             });
 
             if (activeInvestment && activeInvestment.cycle.status !== CycleStatus.COMPLETED) {
-              throw new Error("Cannot approve full divestment request until related cycle is COMPLETED");
+              throw new BadRequestError("Cannot approve full divestment request until related cycle is COMPLETED");
             }
           }
         }
@@ -371,11 +401,12 @@ export default class WalletService {
           approvedById: adminId,
           processedAt: new Date(),
           adminNote: adminNotes || null,
+          rejectionReason: status === "REJECTED" ? (adminNotes || null) : null,
         },
       });
 
       if (claimed.count === 0) {
-        throw new Error("Invalid or already processed request");
+        throw new ConflictError("Invalid or already processed request");
       }
 
       if (status === "APPROVED") {

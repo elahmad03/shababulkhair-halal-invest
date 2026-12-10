@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
+  Wallet,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -56,6 +57,11 @@ export function ReviewRequestDialog({
     }).format(new Date(date));
   };
 
+  const getErrorMessage = (error: unknown) => {
+    const apiErr = error as { data?: { message?: string }; message?: string };
+    return apiErr?.data?.message || (error instanceof Error ? error.message : 'Please try again');
+  };
+
   const handleApprove = async () => {
     try {
       await resolveWithdrawal({
@@ -72,7 +78,7 @@ export function ReviewRequestDialog({
       onClose();
     } catch (error) {
       toast.error('Failed to approve withdrawal', {
-        description: error instanceof Error ? error.message : 'Please try again',
+        description: getErrorMessage(error),
       });
     }
   };
@@ -88,7 +94,7 @@ export function ReviewRequestDialog({
         id: withdrawal.id,
         body: {
           status: 'REJECTED',
-          rejectionReason: rejectionReason.trim(),
+          adminNotes: rejectionReason.trim(),
         },
       }).unwrap();
 
@@ -101,13 +107,13 @@ export function ReviewRequestDialog({
       onClose();
     } catch (error) {
       toast.error('Failed to reject withdrawal', {
-        description: error instanceof Error ? error.message : 'Please try again',
+        description: getErrorMessage(error),
       });
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold">
@@ -157,17 +163,12 @@ export function ReviewRequestDialog({
                 </div>
                 <div className="text-right">
                   <Badge variant="outline" className="mb-1">
-                    {withdrawal.withdrawalType === 'profit_only'
+                    {withdrawal.disbursementType === 'PROFIT_ONLY'
                       ? 'Profit Only'
-                      : withdrawal.withdrawalType === 'full_divestment'
+                      : withdrawal.disbursementType === 'FULL_DIVESTMENT'
                       ? 'Full Divestment'
                       : 'Wallet Balance'}
                   </Badge>
-                  {withdrawal.walletBalance !== undefined && (
-                    <p className="text-sm text-gray-500">
-                      Current Balance: {formatCurrency(withdrawal.walletBalance)}
-                    </p>
-                  )}
                 </div>
               </div>
             </div>
@@ -229,13 +230,13 @@ export function ReviewRequestDialog({
           </Card>
 
           {/* Rejection Reason Display */}
-          {withdrawal.status === 'rejected' && withdrawal.rejectionReason && (
+          {withdrawal.status === 'REJECTED' && (withdrawal.rejectionReason || withdrawal.adminNote) && (
             <Card className="p-4 bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800">
               <h4 className="font-semibold text-red-900 dark:text-red-400 mb-2">
                 Rejection Reason
               </h4>
               <p className="text-sm text-red-700 dark:text-red-300">
-                {withdrawal.rejectionReason}
+                {withdrawal.rejectionReason || withdrawal.adminNote}
               </p>
             </Card>
           )}
@@ -325,13 +326,13 @@ export function ReviewRequestDialog({
             </Button>
           )}
 
-          {withdrawal.status === 'PROCESSED' && (
+          {(withdrawal.status === 'TRANSFERRED' || withdrawal.status === 'COMPLETED') && (
             <Button
               disabled={true}
               className="bg-green-600 hover:bg-green-700 text-white"
             >
               <CheckCircle2 className="h-4 w-4 mr-2" />
-              Processed
+              {withdrawal.status === 'COMPLETED' ? 'Completed' : 'Transferred'}
             </Button>
           )}
 

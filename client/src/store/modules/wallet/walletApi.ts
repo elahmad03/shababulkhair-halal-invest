@@ -51,6 +51,7 @@ export interface WithdrawResponse {
   requestId: string;
   status: string;
   amountKobo: string;
+  disbursementType?: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
 }
 
 export interface AdminAdjustRequest {
@@ -67,7 +68,12 @@ export interface AdminAdjustResponse {
 
 export interface ResolveWithdrawalRequest {
   status: "APPROVED" | "REJECTED";
-  rejectionReason?: string;
+  adminNotes?: string;
+}
+
+export interface ResolveWithdrawalResponse {
+  requestId: string;
+  status: "APPROVED" | "REJECTED";
 }
 
 export interface WithdrawalRecord {
@@ -76,13 +82,15 @@ export interface WithdrawalRecord {
   userName: string;
   userEmail: string;
   amountKobo: string;
+  disbursementType: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
   bankName: string;
   accountNumber: string;
   accountName: string;
   status: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
-  rejectionReason?: string;
+  adminNote?: string | null;
+  rejectionReason?: string | null;
   requestedAt: string;
-  processedAt?: string;
+  processedAt?: string | null;
 }
 
 export interface TransactionsResponse {
@@ -151,7 +159,7 @@ export const walletApi = rootApi.injectEndpoints({
         method: "POST", 
         body 
       }),
-      invalidatesTags: ["Wallet"],
+      invalidatesTags: ["Wallet", "Withdrawals"],
     }),
 
     // GET /api/wallet/transactions - Get transaction history
@@ -193,7 +201,7 @@ export const walletApi = rootApi.injectEndpoints({
 
     // POST /api/wallet/admin/withdrawals/:id/resolve - Resolve withdrawal request
     resolveWithdrawal: build.mutation<
-      { data: WithdrawalRecord },
+      { data: ResolveWithdrawalResponse },
       { id: string; body: ResolveWithdrawalRequest }
     >({
       query: ({ id, body }) => ({
