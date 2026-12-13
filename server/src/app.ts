@@ -20,6 +20,11 @@ import ventureRoutes from "./modules/venture/venture.routes";
 import cycleRoutes from "./modules/cycles/cycle.routes";
 import userRoutes from "./modules/user/user.routes";
 import ledgerRoutes from "./modules/ledger/ledger.routes";
+import {
+  memberDashboardRoutes,
+  adminDashboardRoutes,
+} from "./modules/dashboard/dashboard.routes";
+import notificationRoutes from "./modules/notifications/notification.routes";
 
 // ─── Create app ───────────────────────────────────────────────────────────────
 const app = express();
@@ -163,6 +168,9 @@ app.use(`${API}/cycles`, cycleRoutes);
 app.use(`${API}/ventures`, ventureRoutes);
 app.use(`${API}/users`, userRoutes);
 app.use(`${API}/ledger`, ledgerRoutes);
+app.use(`${API}/dashboard`, memberDashboardRoutes);
+app.use(`${API}/admin/dashboard`, adminDashboardRoutes);
+app.use(`${API}/notifications`, notificationRoutes);
 
 // ─── Global error handler — MUST be last ─────────────────────────────────────
 app.use(errorHandler);

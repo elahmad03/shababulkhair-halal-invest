@@ -1,21 +1,33 @@
-'use client';
+"use client";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-
-import { OpenCyclesTab } from './open-cycle-tab';
-import { ActiveCyclesTab } from './active-cycle-tab';
-import { HistoryTab } from './history-tab';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { OpenCyclesTab } from "./open-cycle-tab";
+import { ActiveCyclesTab } from "./active-cycle-tab";
+import { HistoryTab } from "./history-tab";
 
 export function InvestmentCyclesPage() {
   return (
-    <div className="container mx-auto py-8 px-4">
-      <h1 className="text-3xl font-bold mb-6">Investment Cycles</h1>
+    <div className="space-y-6 p-4 md:p-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          Investment Cycles
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Explore open funding windows, track active pools, and review completed cycle returns.
+        </p>
+      </div>
 
       <Tabs defaultValue="open" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 mb-8">
-          <TabsTrigger value="open">Open </TabsTrigger>
-          <TabsTrigger value="active">Active Cycles</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+        <TabsList className="mb-6 grid w-full grid-cols-3 rounded-lg">
+          <TabsTrigger value="open" className="rounded-md">
+            Open
+          </TabsTrigger>
+          <TabsTrigger value="active" className="rounded-md">
+            Active & Closing
+          </TabsTrigger>
+          <TabsTrigger value="history" className="rounded-md">
+            History
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="open">

@@ -888,7 +888,7 @@ export default class CycleService {
           profitDistributionStatus: true,
           createdAt: true,
           _count: { select: { investments: true, businessVentures: true } },
-          investments: { select: { amountInvestedKobo: true } },
+          investments: { select: { amountInvestedKobo: true, sharesAllocated: true } },
         },
       }),
       prisma.investmentCycle.count({ where }),
@@ -899,10 +899,15 @@ export default class CycleService {
         (sum, inv) => sum + (inv.amountInvestedKobo ?? 0n),
         0n
       ) ?? 0n;
+      const totalSharesAllocated = c.investments?.reduce(
+        (sum, inv) => sum + BigInt(inv.sharesAllocated ?? 0),
+        0n
+      ) ?? 0n;
       const { investments, ...rest } = c;
       return {
         ...rest,
         totalInvestedKobo,
+        totalSharesAllocated,
       };
     });
 
@@ -962,6 +967,13 @@ export default class CycleService {
       },
     });
     if (!cycle) throw new Error("Cycle not found");
+    const investmentSummary = await prisma.shareholderInvestment.aggregate({
+      where: { cycleId },
+      _sum: {
+        amountInvestedKobo: true,
+        sharesAllocated: true,
+      },
+    });
     const rawInvestments = (cycle as typeof cycle & {
       investments?: Array<Record<string, unknown> & { user?: InvestmentUserRaw }>;
     }).investments;
@@ -972,6 +984,8 @@ export default class CycleService {
 
     return serializeBigInts({
       ...cycle,
+      totalInvestedKobo: investmentSummary._sum.amountInvestedKobo ?? 0n,
+      totalSharesAllocated: BigInt(investmentSummary._sum.sharesAllocated ?? 0),
       ...(maskedInvestments ? { investments: maskedInvestments } : {}),
       businessVentures: cycle.businessVentures.map((v) => ({
         ...v,

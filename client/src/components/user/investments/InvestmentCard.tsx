@@ -1,25 +1,35 @@
-"use client"
+"use client";
 
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { formatCurrency } from "@/lib/utils"
-import { cn } from "@/lib/utils"
-import { useRouter } from "next/navigation"
-import { format } from "date-fns"
-
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { format } from "date-fns";
 
 export interface InvestmentCardProps {
-  id: number
-  cycleName: string
-  cycleStatus: string
-  shares: number
-  amountInvested: bigint
-  profitEarned: bigint
-  investedAt: Date
+  id: string;
+  cycleId: string;
+  cycleName: string;
+  cycleStatus: string;
+  shares: number;
+  amountInvested: bigint;
+  profitEarned: bigint;
+  investedAt: Date;
 }
 
+const STATUS_BADGE: Record<
+  string,
+  { label: string; variant: "default" | "secondary" | "outline" }
+> = {
+  OPEN_FOR_INVESTMENT: { label: "Open", variant: "default" },
+  ACTIVE: { label: "Active", variant: "secondary" },
+  CLOSING: { label: "Closing", variant: "outline" },
+  COMPLETED: { label: "Completed", variant: "outline" },
+  PENDING: { label: "Pending", variant: "outline" },
+};
+
 const InvestmentCard = ({
-  id,
+  cycleId,
   cycleName,
   cycleStatus,
   shares,
@@ -27,78 +37,57 @@ const InvestmentCard = ({
   profitEarned,
   investedAt,
 }: InvestmentCardProps) => {
-  const router = useRouter()
-  const isCompleted = cycleStatus === "completed"
-  const isActive = cycleStatus === "active"
-
-  const getStatusConfig = (status: string) => {
-    switch (status) {
-      case "active":
-        return { label: "Active", color: "bg-blue-500" }
-      case "completed":
-        return { label: "Completed", color: "bg-green-500" }
-      default:
-        return { label: "Pending", color: "bg-gray-400" }
-    }
-  }
-
-  const statusConfig = getStatusConfig(cycleStatus)
+  const router = useRouter();
+  const statusInfo = STATUS_BADGE[cycleStatus] ?? STATUS_BADGE.PENDING;
 
   return (
     <Card
-      onClick={() => router.push(`/user/investments/${id}`)}
-      className="cursor-pointer hover:shadow-lg transition-all border-l-4 border-l-emerald-500"
+      onClick={() => router.push(`/user/cycles/${cycleId}`)}
+      className="cursor-pointer rounded-xl border-border bg-card transition-colors hover:bg-muted/30"
     >
-      <CardContent className="p-4 sm:p-6">
-        {/* Header Row */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex-1 min-w-0">
-            <h3 className="font-bold text-lg truncate">{cycleName}</h3>
+      <CardContent className="p-4 sm:p-5 space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base font-bold text-foreground">
+              {cycleName}
+            </h3>
             <p className="text-xs text-muted-foreground">
               Invested {format(investedAt, "MMM dd, yyyy")}
             </p>
           </div>
-          <Badge className={`${statusConfig.color} text-white ml-2 flex-shrink-0`}>
-            {statusConfig.label}
+          <Badge variant={statusInfo.variant} className="shrink-0 rounded-md">
+            {statusInfo.label}
           </Badge>
         </div>
 
-        {/* Investment Details */}
-        <div className="grid grid-cols-2 gap-4 mb-3">
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <p className="text-xs text-muted-foreground mb-1">Invested</p>
-            <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+            <p className="text-xs text-muted-foreground">Invested</p>
+            <p className="font-mono text-sm font-semibold text-foreground">
               {formatCurrency(amountInvested)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground mb-1">Shares</p>
-            <p className="font-semibold">{shares}</p>
+            <p className="text-xs text-muted-foreground">Shares</p>
+            <p className="font-mono text-sm font-semibold text-foreground">
+              {shares.toLocaleString()}
+            </p>
           </div>
         </div>
 
-        {/* Profit Row (Conditional) */}
-        {isCompleted && profitEarned > 0n && (
-          <div className="pt-3 border-t">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Profit Earned</span>
-              <span className="text-lg font-bold text-green-600 dark:text-green-400">
-                +{formatCurrency(profitEarned)}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {isActive && (
-          <div className="pt-3 border-t">
-            <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-              🔄 Currently generating returns
-            </p>
+        {profitEarned > 0n && (
+          <div className="flex items-center justify-between border-t border-border pt-3">
+            <span className="text-xs font-medium text-muted-foreground">
+              Profit Earned
+            </span>
+            <span className="font-mono text-sm font-bold text-primary">
+              +{formatCurrency(profitEarned)}
+            </span>
           </div>
         )}
       </CardContent>
     </Card>
-  )
-}
+  );
+};
 
-export default InvestmentCard
+export default InvestmentCard;

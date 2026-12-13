@@ -8,7 +8,7 @@ import Link from "next/link";
 interface CycleWithProgress {
   id: string;
   cycleName: string;
-  status: "PENDING" | "OPEN_FOR_INVESTMENT" | "ACTIVE" | "COMPLETED";
+  status: "PENDING" | "OPEN_FOR_INVESTMENT" | "ACTIVE" | "CLOSING" | "COMPLETED";
   capitalTargetKobo: string;
   capitalRaisedKobo: string;
   investorCount: number;

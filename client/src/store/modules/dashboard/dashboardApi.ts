@@ -1,66 +1,58 @@
 import { rootApi } from "@/store/rootApi";
 import type { ApiResponse } from "@/types";
+import type {
+  ActivityLog,
+  CycleWithProgress,
+  DashboardKpiData,
+  MemberDashboardData,
+  PendingTasksData,
+  WalletSnapshot,
+} from "./Dashboard.types";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export interface DashboardKpiData {
-  totalCapitalUnderManagement: string; // Kobo
-  totalProfitDistributed: string; // Kobo
-  activeInvestors: number;
-  pendingWithdrawals: number;
-}
-
-export interface CycleWithProgress {
-  id: string;
-  cycleName: string;
-  status: "PENDING" | "OPEN_FOR_INVESTMENT" | "ACTIVE" | "COMPLETED";
-  capitalTargetKobo: string;
-  capitalRaisedKobo: string;
-  investorCount: number;
-  startDate: string;
-  endDate: string;
-  daysRemaining: number;
-  progress: number; // 0-100
-}
-
-export interface ActivityLog {
-  id: string;
-  type: "registration" | "investment" | "withdrawal" | "kyc_approved";
-  userId: string;
-  userName: string;
-  description: string;
-  amountKobo?: string;
-  timestamp: string;
-}
-
-export interface PendingTasksData {
-  pendingWithdrawalsCount: number;
-  pendingKycCount: number;
-  pendingLedgerEntriesCount: number;
-}
-
-export interface WalletSnapshot {
-  totalBalanceKobo: string;
-  totalLockedKobo: string;
-  recentTransactionsCount: number;
-}
+export type {
+  ActivityLog,
+  CycleWithProgress,
+  DashboardCycleStatus,
+  DashboardKpiData,
+  MemberDashboardData,
+  PendingTasksData,
+  WalletSnapshot,
+} from "./Dashboard.types";
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 
 export const dashboardApi = rootApi.injectEndpoints({
   endpoints: (build) => ({
+    // GET /dashboard/member
+    // Aggregated member dashboard overview (wallet, portfolio, open cycle, recent transactions)
+    getMemberDashboard: build.query<ApiResponse<MemberDashboardData>, void>({
+      query: () => ({
+        url: "/dashboard/member",
+      }),
+      providesTags: [
+        "Dashboard",
+        "Wallet",
+        "Cycles",
+        "Ledger",
+        "Users",
+        "Withdrawals",
+        "Kyc",
+        "Notifications",
+      ],
+    }),
+
     // GET /admin/dashboard/kpi
     // Returns high-level metrics for the dashboard KPI cards
     getDashboardKpi: build.query<ApiResponse<DashboardKpiData>, void>({
       query: () => ({
         url: "/admin/dashboard/kpi",
       }),
-      providesTags: ["Dashboard"],
+      providesTags: ["Dashboard", "Wallet", "Cycles", "Withdrawals"],
     }),
 
     // GET /admin/dashboard/current-cycle
     // Returns the current active cycle with progress info
-    getCurrentCycleDetails: build.query<ApiResponse<CycleWithProgress>, void>({
+    getCurrentCycleDetails: build.query<ApiResponse<CycleWithProgress | null>, void>({
       query: () => ({
         url: "/admin/dashboard/current-cycle",
       }),
@@ -82,7 +74,7 @@ export const dashboardApi = rootApi.injectEndpoints({
       query: () => ({
         url: "/admin/dashboard/pending-tasks",
       }),
-      providesTags: ["Dashboard"],
+      providesTags: ["Dashboard", "Withdrawals", "Kyc", "Cycles"],
     }),
 
     // GET /admin/dashboard/wallet-snapshot
@@ -110,7 +102,7 @@ export const dashboardApi = rootApi.injectEndpoints({
       query: ({ limit = 5 }) => ({
         url: `/admin/withdrawals/pending?limit=${limit}`,
       }),
-      providesTags: ["Dashboard"],
+      providesTags: ["Dashboard", "Withdrawals"],
     }),
 
     // GET /kyc/pending?limit=5
@@ -129,7 +121,7 @@ export const dashboardApi = rootApi.injectEndpoints({
       query: ({ limit = 5 }) => ({
         url: `/kyc/pending?limit=${limit}`,
       }),
-      providesTags: ["Dashboard"],
+      providesTags: ["Dashboard", "Kyc"],
     }),
   }),
   overrideExisting: false,
@@ -138,6 +130,7 @@ export const dashboardApi = rootApi.injectEndpoints({
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
 export const {
+  useGetMemberDashboardQuery,
   useGetDashboardKpiQuery,
   useGetCurrentCycleDetailsQuery,
   useGetRecentActivitiesQuery,
