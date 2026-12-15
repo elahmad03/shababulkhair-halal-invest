@@ -1,5 +1,6 @@
 import { TransactionType, TransactionStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { NotFoundError } from "../../utils/errors";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -140,7 +141,7 @@ export default class LedgerService {
     });
 
     if (!tx || tx.userId !== userId) {
-      throw new Error("Transaction not found");
+      throw new NotFoundError("Transaction not found");
     }
 
     return serializeBigInts(tx);
@@ -171,10 +172,10 @@ export default class LedgerService {
       if (filters.endDate) where.date.lte = new Date(filters.endDate);
     }
 
-    const [entries, total] = await prisma.$transaction([
+    const [entries, total, groupedTotals] = await prisma.$transaction([
       prisma.organizationalLedger.findMany({
         where,
-        orderBy: { date: "desc" },
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         skip,
         take: limit,
         include: {
@@ -183,20 +184,19 @@ export default class LedgerService {
         },
       }),
       prisma.organizationalLedger.count({ where }),
+      prisma.organizationalLedger.groupBy({
+        by: ["entryType"],
+        where,
+        orderBy: { entryType: "asc" },
+        _sum: { amountKobo: true },
+      }),
     ]);
 
-    const allEntries = await prisma.organizationalLedger.findMany({
-      where,
-      select: { entryType: true, amountKobo: true },
-    });
+    const totalIncomeKobo =
+      groupedTotals.find((g) => g.entryType === "INCOME")?._sum?.amountKobo ?? 0n;
 
-    const totalIncomeKobo = allEntries
-      .filter(e => e.entryType === "INCOME")
-      .reduce((s, e) => s + e.amountKobo, 0n);
-
-    const totalExpenseKobo = allEntries
-      .filter(e => e.entryType === "EXPENSE")
-      .reduce((s, e) => s + e.amountKobo, 0n);
+    const totalExpenseKobo =
+      groupedTotals.find((g) => g.entryType === "EXPENSE")?._sum?.amountKobo ?? 0n;
 
     return {
       data: serializeBigInts(entries),
@@ -226,38 +226,39 @@ export default class LedgerService {
         where: { id: input.relatedCycleId },
         select: { id: true },
       });
-      if (!cycle) throw new Error("Related cycle not found");
+      if (!cycle) throw new NotFoundError("Related cycle not found");
     }
 
     const amount = BigInt(Math.round(input.amountNaira * 100));
 
-    // 🔥 FIX: compute running balance
-    const lastEntry = await prisma.organizationalLedger.findFirst({
-      orderBy: { date: "desc" },
-      select: { runningBalanceKobo: true },
-    });
+    const entry = await prisma.$transaction(async (tx) => {
+      const lastEntry = await tx.organizationalLedger.findFirst({
+        orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+        select: { runningBalanceKobo: true },
+      });
 
-    const previousBalance = lastEntry?.runningBalanceKobo ?? 0n;
+      const previousBalance = lastEntry?.runningBalanceKobo ?? 0n;
 
-    const newBalance =
-      input.entryType === "INCOME"
-        ? previousBalance + amount
-        : previousBalance - amount;
+      const newBalance =
+        input.entryType === "INCOME"
+          ? previousBalance + amount
+          : previousBalance - amount;
 
-    const entry = await prisma.organizationalLedger.create({
-      data: {
-        entryType: input.entryType as any,
-        source: input.source,
-        amountKobo: amount,
-        runningBalanceKobo: newBalance, // ✅ FIX APPLIED
-        date: new Date(input.date),
-        relatedCycleId: input.relatedCycleId ?? null,
-        recordedById,
-      },
-      include: {
-        recordedBy: { select: { id: true, firstName: true, lastName: true } },
-        cycle: { select: { id: true, cycleName: true } },
-      },
+      return tx.organizationalLedger.create({
+        data: {
+          entryType: input.entryType,
+          source: input.source,
+          amountKobo: amount,
+          runningBalanceKobo: newBalance,
+          date: new Date(input.date),
+          relatedCycleId: input.relatedCycleId ?? null,
+          recordedById,
+        },
+        include: {
+          recordedBy: { select: { id: true, firstName: true, lastName: true } },
+          cycle: { select: { id: true, cycleName: true } },
+        },
+      });
     });
 
     return serializeBigInts(entry);

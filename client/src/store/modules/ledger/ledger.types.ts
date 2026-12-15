@@ -68,11 +68,26 @@ export interface OrgLedgerEntry {
   entryType: LedgerEntryType;
   source: string;
   amountKobo: string;
+  runningBalanceKobo: string;
   date: string;
-  cycleId?: string;
+  relatedCycleId: string | null;
   recordedById: string;
-  recordedByName: string;
   createdAt: string;
+  recordedBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+  } | null;
+  cycle?: {
+    id: string;
+    cycleName: string;
+  } | null;
+}
+
+export interface OrgLedgerSummary {
+  totalIncomeKobo: string;
+  totalExpenseKobo: string;
+  netKobo: string;
 }
 
 export interface OrgLedgerResponse {
@@ -83,6 +98,7 @@ export interface OrgLedgerResponse {
     total: number;
     totalPages: number;
   };
+  summary: OrgLedgerSummary;
 }
 
 // ─── Request Types ───────────────────────────────────────────────────────────

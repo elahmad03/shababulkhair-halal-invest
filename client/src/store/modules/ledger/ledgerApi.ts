@@ -98,7 +98,7 @@ export const ledgerApi = rootApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["OrgLedger", "Cycles"],
+      invalidatesTags: ["OrgLedger", "Cycles", "Dashboard"],
     }),
 
   }),
