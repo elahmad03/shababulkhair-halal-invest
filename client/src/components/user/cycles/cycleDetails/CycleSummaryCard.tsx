@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Calendar, TrendingUp, Clock, Target, Users, Layers } from "lucide-react";
+import { Calendar, TrendingUp, Clock, Target, Users } from "lucide-react";
 import { format } from "date-fns";
 import { formatCurrency } from "@/lib/utils";
 import type { Cycle } from "@/store/modules/cycle/cycle.types";
@@ -129,16 +129,6 @@ const CycleSummaryCard = ({ cycle, hasPosition = false, className }: CycleSummar
               <span className="text-muted-foreground">Profit Split</span>
               <span className="font-medium text-foreground text-right">
                 Mudharabah
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <Layers className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-            <div className="flex-1 flex justify-between gap-2">
-              <span className="text-muted-foreground">Ventures</span>
-              <span className="font-mono font-medium text-foreground text-right">
-                {cycle._count?.businessVentures ?? cycle.businessVentures?.length ?? 0}
               </span>
             </div>
           </div>

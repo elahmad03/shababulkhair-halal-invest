@@ -29,7 +29,7 @@ const STATUS_BADGE: Record<
 };
 
 const InvestmentCard = ({
-  cycleId,
+  id,
   cycleName,
   cycleStatus,
   shares,
@@ -42,7 +42,7 @@ const InvestmentCard = ({
 
   return (
     <Card
-      onClick={() => router.push(`/user/cycles/${cycleId}`)}
+      onClick={() => router.push(`/user/investments/${id}`)}
       className="cursor-pointer rounded-xl border-border bg-card transition-colors hover:bg-muted/30"
     >
       <CardContent className="p-4 sm:p-5 space-y-4">

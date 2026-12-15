@@ -28,6 +28,7 @@ export const authApi = rootApi.injectEndpoints({
           const payload = data.data;
           // Only set credentials if user is verified (has accessToken)
           if ("accessToken" in payload && "user" in payload) {
+            dispatch(rootApi.util.resetApiState());
             dispatch(setCredentials({ accessToken: payload.accessToken, user: { ...payload.user, isEmailVerified: true } }));
           }
           // If needVerification, don't dispatch anything — let the component handle redirect
@@ -43,6 +44,7 @@ export const authApi = rootApi.injectEndpoints({
         try {
           const { data } = await queryFulfilled;
           if ("accessToken" in data.data && "user" in data.data) {
+            dispatch(rootApi.util.resetApiState());
             dispatch(
               setCredentials({
                 accessToken: data.data.accessToken,
@@ -74,6 +76,7 @@ export const authApi = rootApi.injectEndpoints({
           dispatch(setCredentials({ accessToken: data.data.accessToken, user: data.data.user }));
         } catch {
           dispatch(clearCredentials());
+          dispatch(rootApi.util.resetApiState());
         }
       },
     }),
@@ -81,8 +84,14 @@ export const authApi = rootApi.injectEndpoints({
     logout: build.mutation<ApiResponse<{ message: string }>, void>({
       query: () => ({ url: "/auth/logout", method: "POST", credentials: "include" }),
       async onQueryStarted(_, { dispatch, queryFulfilled }) {
-        dispatch(clearCredentials());
-        try { await queryFulfilled; } catch {}
+        try {
+          await queryFulfilled;
+        } catch {
+          // Proceed with local cleanup even if server logout fails
+        } finally {
+          dispatch(clearCredentials());
+          dispatch(rootApi.util.resetApiState());
+        }
       },
     }),
   }),

@@ -150,7 +150,7 @@ export const columns: ColumnDef<InvestmentTableRow>[] = [
     header: "",
     cell: ({ row }) => (
       <Button asChild variant="ghost" size="sm" className="rounded-lg">
-        <Link href={`/user/cycles/${row.original.cycleId}`}>
+        <Link href={`/user/investments/${row.original.id}`} title="View Receipt & Certificate">
           <ExternalLink className="h-4 w-4" />
         </Link>
       </Button>
