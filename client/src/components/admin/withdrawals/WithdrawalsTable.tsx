@@ -139,7 +139,7 @@ export function WithdrawalsTable({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-bold text-emerald-600">
-                    {formatCurrency(parseInt(withdrawal.amountKobo) / 100)}
+                    {formatCurrency(withdrawal.amountKobo)}
                   </span>
                   <Button
                     size="sm"
@@ -181,7 +181,7 @@ export function WithdrawalsTable({
                   </TableCell>
                   <TableCell>
                     <span className="font-bold text-emerald-600">
-                      {formatCurrency(parseInt(withdrawal.amountKobo) / 100)}
+                      {formatCurrency(withdrawal.amountKobo)}
                     </span>
                   </TableCell>
                   <TableCell>

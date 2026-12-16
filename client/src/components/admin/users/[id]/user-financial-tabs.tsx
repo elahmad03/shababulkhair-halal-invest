@@ -203,7 +203,7 @@ export function UserFinancialsTabs({
               <CardTitle className="text-sm font-semibold">Information Edit Audit Trail</CardTitle>
             </div>
             <CardDescription className="text-xs">
-              Immutable record of all field modifications made to this user's account and KYC data.
+              Immutable record of all field modifications made to this user&apos;s account and KYC data.
             </CardDescription>
           </CardHeader>
           <CardContent className="divide-y divide-border pt-0">

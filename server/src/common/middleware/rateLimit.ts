@@ -8,7 +8,7 @@ type Entry = {
 
 const store = new Map<string, Entry>();
 
-const WINDOW_MS = env.RATE_LIMIT_WINDOW_MINUTES;
+const WINDOW_MS = env.RATE_LIMIT_WINDOW_MINUTES * 60 * 1000;
 const MAX_REQUESTS = env.RATE_LIMIT_MAX;
 
 export const rateLimit: RequestHandler = (req, res, next) => {
@@ -24,6 +24,13 @@ export const rateLimit: RequestHandler = (req, res, next) => {
       "unknown";
 
     const now = Date.now();
+
+    if (store.size > 1000) {
+      for (const [key, val] of store.entries()) {
+        if (val.resetAt < now) store.delete(key);
+      }
+    }
+
     const entry = store.get(ip);
 
     if (!entry || entry.resetAt < now) {

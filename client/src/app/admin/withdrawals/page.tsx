@@ -10,10 +10,10 @@ import { WithdrawalsTable } from '@/components/admin/withdrawals/WithdrawalsTabl
 import { useListWithdrawalsQuery } from '@/store/modules/wallet/walletApi';
 import { Card, CardContent } from '@/components/ui/card';
 
-const reverseStatusMap: Record<"pending" | "approved" | "processed" | "rejected", "PENDING" | "APPROVED" | "TRANSFERRED" | "REJECTED"> = {
+const reverseStatusMap: Record<"pending" | "approved" | "processed" | "rejected", "PENDING" | "APPROVED" | "PROCESSED" | "REJECTED"> = {
   pending: "PENDING",
   approved: "APPROVED",
-  processed: "TRANSFERRED",
+  processed: "PROCESSED",
   rejected: "REJECTED",
 };
 
@@ -33,25 +33,35 @@ export default function AdminWithdrawalsPage() {
 
   const withdrawals = response?.data?.data || [];
   const pagination = response?.data?.pagination;
+  const counts = response?.data?.counts;
 
-  // Calculate counts for each status
   const statusCounts = {
-    pending: 0, // Will be populated from API if available
-    approved: 0,
-    processed: 0,
-    rejected: 0,
+    pending: counts?.PENDING ?? 0,
+    approved: counts?.APPROVED ?? 0,
+    processed: (counts?.TRANSFERRED ?? 0) + (counts?.COMPLETED ?? 0),
+    rejected: counts?.REJECTED ?? 0,
   };
 
   const handleExport = () => {
-    // In production, this would generate a CSV/Excel file
-    const csv = withdrawals
-      .map(
-        (w) =>
-          `${w.userName},${w.userEmail},${parseInt(w.amountKobo) / 100},${w.status},${w.bankName},${w.accountNumber}`
-      )
-      .join('\n');
+    const escapeCsv = (val: string | number | null | undefined) => {
+      const str = String(val ?? "");
+      return `"${str.replace(/"/g, '""')}"`;
+    };
 
-    const header = 'Name,Email,Amount,Status,Bank,Account\n';
+    const csv = withdrawals
+      .map((w) =>
+        [
+          escapeCsv(w.userName),
+          escapeCsv(w.userEmail),
+          (Number(w.amountKobo) / 100).toFixed(2),
+          escapeCsv(w.status),
+          escapeCsv(w.bankName),
+          escapeCsv(w.accountNumber),
+        ].join(",")
+      )
+      .join("\n");
+
+    const header = "Name,Email,Amount (NGN),Status,Bank,Account\n";
     const element = document.createElement('a');
     element.setAttribute(
       'href',

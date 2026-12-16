@@ -248,13 +248,9 @@ function VerifyOtpContent() {
 
   useEffect(() => {
     if (!userId || !email) {
-      router.replace("/login");
+      router.replace("/sign-in");
     }
   }, [userId, email, router]);
-
-  if (!userId || !email) {
-    return null;
-  }
 
   const otpValue = otp.join("");
 
@@ -265,7 +261,7 @@ function VerifyOtpContent() {
       const codeToVerify =
         currentOtp ?? otpValue;
 
-      if (codeToVerify.length !== 6) return;
+      if (!userId || codeToVerify.length !== 6) return;
 
       setServerError(null);
 
@@ -297,6 +293,10 @@ function VerifyOtpContent() {
     },
     [otpValue, userId, verifyOtp, router]
   );
+
+  if (!userId || !email) {
+    return null;
+  }
 
   const handleOtpChange = (newOtp: string[]) => {
     setOtp(newOtp);

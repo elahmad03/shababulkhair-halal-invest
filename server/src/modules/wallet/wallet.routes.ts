@@ -52,14 +52,6 @@ router.get(
 // ADMIN ROUTES (Protected + Role Check)
 // ==========================================
 
-// GET /api/wallet/admin/:userId - Get user's wallet as admin
-router.get(
-  "/admin/:userId",
-  authMiddleware,
-  authorizeRoles("ADMIN"),
-  WalletController.getAdminWallet
-);
-
 // POST /api/wallet/admin/adjust - Admin manual wallet adjustment
 router.post(
   "/admin/adjust",
@@ -82,6 +74,15 @@ router.post(
   authMiddleware,
   authorizeRoles("ADMIN"),
   WalletController.resolveWithdrawal
+);
+
+// GET /api/wallet/admin/:userId - Get user's wallet as admin
+// NOTE: Keep parameterized :userId route after static /admin/* routes so it doesn't shadow /admin/withdrawals.
+router.get(
+  "/admin/:userId",
+  authMiddleware,
+  authorizeRoles("ADMIN"),
+  WalletController.getAdminWallet
 );
 
 export default router;

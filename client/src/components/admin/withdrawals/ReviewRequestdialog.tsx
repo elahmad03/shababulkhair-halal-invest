@@ -72,7 +72,7 @@ export function ReviewRequestDialog({
       }).unwrap();
 
       toast.success('Withdrawal request approved!', {
-        description: `${withdrawal.userName}'s request for ${formatCurrency(parseInt(withdrawal.amountKobo) / 100)} has been approved.`,
+        description: `${withdrawal.userName}'s request for ${formatCurrency(withdrawal.amountKobo)} has been approved.`,
       });
 
       onClose();
@@ -107,6 +107,32 @@ export function ReviewRequestDialog({
       onClose();
     } catch (error) {
       toast.error('Failed to reject withdrawal', {
+        description: getErrorMessage(error),
+      });
+    }
+  };
+
+  const handleStatusUpdate = async (nextStatus: 'TRANSFERRED' | 'COMPLETED') => {
+    try {
+      await resolveWithdrawal({
+        id: withdrawal.id,
+        body: {
+          status: nextStatus,
+        },
+      }).unwrap();
+
+      toast.success(
+        nextStatus === 'TRANSFERRED'
+          ? 'Withdrawal marked as transferred!'
+          : 'Withdrawal marked as completed!',
+        {
+          description: `${withdrawal.userName}'s payout of ${formatCurrency(withdrawal.amountKobo)} has been updated.`,
+        }
+      );
+
+      onClose();
+    } catch (error) {
+      toast.error(`Failed to mark withdrawal as ${nextStatus.toLowerCase()}`, {
         description: getErrorMessage(error),
       });
     }
@@ -150,7 +176,7 @@ export function ReviewRequestDialog({
               <div className="flex items-center justify-between">
                 <span className="font-medium text-gray-600 dark:text-gray-400">Amount</span>
                 <span className="text-2xl font-bold bg-gradient-to-r from-emerald-600 to-green-600 bg-clip-text text-transparent">
-                  {formatCurrency(parseInt(withdrawal.amountKobo) / 100)}
+                  {formatCurrency(withdrawal.amountKobo)}
                 </span>
               </div>
 
@@ -318,21 +344,51 @@ export function ReviewRequestDialog({
 
           {withdrawal.status === 'APPROVED' && (
             <Button
-              disabled={true}
+              onClick={() => handleStatusUpdate('TRANSFERRED')}
+              disabled={isResolving}
               className="bg-blue-600 hover:bg-blue-700 text-white"
             >
-              <CheckCircle2 className="h-4 w-4 mr-2" />
-              Approved
+              {isResolving ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  Mark as Transferred
+                </>
+              )}
             </Button>
           )}
 
-          {(withdrawal.status === 'TRANSFERRED' || withdrawal.status === 'COMPLETED') && (
+          {withdrawal.status === 'TRANSFERRED' && (
+            <Button
+              onClick={() => handleStatusUpdate('COMPLETED')}
+              disabled={isResolving}
+              className="bg-green-600 hover:bg-green-700 text-white"
+            >
+              {isResolving ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  Mark as Completed
+                </>
+              )}
+            </Button>
+          )}
+
+          {withdrawal.status === 'COMPLETED' && (
             <Button
               disabled={true}
               className="bg-green-600 hover:bg-green-700 text-white"
             >
               <CheckCircle2 className="h-4 w-4 mr-2" />
-              {withdrawal.status === 'COMPLETED' ? 'Completed' : 'Transferred'}
+              Completed
             </Button>
           )}
 

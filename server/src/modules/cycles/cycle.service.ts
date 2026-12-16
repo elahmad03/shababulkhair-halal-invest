@@ -13,7 +13,7 @@ import {
   LedgerEntryType,
 } from "@prisma/client";
 import { prisma } from "../../config/prisma";
-import { ForbiddenError } from "../../utils/errors";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../utils/errors";
 import { notifyCycleOpened, notifyCycleClosed } from "./cycle.notifications";
 import type {
   CreateCycleInput,
@@ -107,9 +107,9 @@ export default class CycleService {
 
   static async updateCycle(cycleId: string, input: UpdateCycleInput) {
     const cycle = await prisma.investmentCycle.findUnique({ where: { id: cycleId } });
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
     if (cycle.status !== CycleStatus.PENDING) {
-      throw new Error(
+      throw new BadRequestError(
         `Cannot update cycle details — only PENDING cycles can be edited (current status: "${cycle.status}")`
       );
     }
@@ -148,9 +148,9 @@ export default class CycleService {
       include: { investments: true },
     });
 
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
     if (cycle.status === input.status) {
-      throw new Error(`Cycle is already in ${input.status} status`);
+      throw new ConflictError(`Cycle is already in ${input.status} status`);
     }
 
     // Validate forward-only transitions
@@ -165,7 +165,7 @@ export default class CycleService {
     const targetIndex = statusOrder.indexOf(input.status as CycleStatus);
 
     if (targetIndex <= currentIndex) {
-      throw new Error(
+      throw new BadRequestError(
         `Cannot transition from ${cycle.status} to ${input.status} — transitions must be forward only`
       );
     }
@@ -194,7 +194,7 @@ export default class CycleService {
         where: { status: CycleStatus.ACTIVE, id: { not: cycleId } },
       });
       if (activeCycle) {
-        throw new Error(
+        throw new ConflictError(
           `Another cycle ("${activeCycle.cycleName}") is already ACTIVE. Only one cycle can be ACTIVE at a time.`
         );
       }
@@ -256,7 +256,7 @@ export default class CycleService {
     // CLOSING → COMPLETED
     if (cycle.status === CycleStatus.CLOSING && input.status === CycleStatus.COMPLETED) {
       if (cycle.profitDistributionStatus !== DistributionStatus.COMPLETED) {
-        throw new Error(
+        throw new BadRequestError(
           "Cannot complete cycle — profit distribution must be finalized and recorded first"
         );
       }
@@ -296,7 +296,7 @@ export default class CycleService {
       });
     }
 
-    throw new Error(`Unsupported status transition from ${cycle.status} to ${input.status}`);
+    throw new BadRequestError(`Unsupported status transition from ${cycle.status} to ${input.status}`);
   }
 
   // ── PROFIT DISTRIBUTION & PAYOUT ───────────────────────────────────────────
@@ -312,19 +312,19 @@ export default class CycleService {
         include: { investments: true, businessVentures: true },
       });
 
-      if (!cycle) throw new Error("Cycle not found");
+      if (!cycle) throw new NotFoundError("Cycle not found");
       if (cycle.status !== CycleStatus.CLOSING) {
-        throw new Error(
+        throw new BadRequestError(
           `Cannot distribute profit — cycle status must be CLOSING, current status is "${cycle.status}"`
         );
       }
       if (cycle.profitDistributionStatus === DistributionStatus.COMPLETED) {
-        throw new Error("Profit already distributed for this cycle");
+        throw new ConflictError("Profit already distributed for this cycle");
       }
 
       const existingDist = await tx.profitDistribution.findUnique({ where: { cycleId } });
       if (existingDist) {
-        throw new Error("Profit distribution record already exists for this cycle");
+        throw new ConflictError("Profit distribution record already exists for this cycle");
       }
 
       // Determine total profit
@@ -343,7 +343,7 @@ export default class CycleService {
       }
 
       if (totalProfit <= 0n) {
-        throw new Error("Total profit must be greater than zero");
+        throw new BadRequestError("Total profit must be greater than zero");
       }
 
       // Percentage calculation (normalized to basis points, max 2 decimal places)
@@ -500,7 +500,7 @@ export default class CycleService {
     input: CompleteCycleInput
   ) {
     const cycle = await prisma.investmentCycle.findUnique({ where: { id: cycleId } });
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
 
     if (cycle.status === CycleStatus.ACTIVE) {
       await this.updateCycleStatus(cycleId, { status: CycleStatus.CLOSING }, adminId);
@@ -625,7 +625,7 @@ export default class CycleService {
             if (keyRecord.responseBody) {
               return keyRecord.responseBody; // Return cached response safely
             }
-            throw new Error("Transaction is currently being processed. Please wait.");
+            throw new ConflictError("Transaction is currently being processed. Please wait.");
           }
 
           await tx.idempotencyKey.create({
@@ -643,9 +643,9 @@ export default class CycleService {
           select: { id: true, status: true, pricePerShareKobo: true, cycleName: true },
         });
 
-        if (!cycle) throw new Error("Cycle not found");
+        if (!cycle) throw new NotFoundError("Cycle not found");
         if (cycle.status !== CycleStatus.OPEN_FOR_INVESTMENT) {
-          throw new Error(
+          throw new BadRequestError(
             `Cycle is not open for investment — status is "${cycle.status}"`
           );
         }
@@ -668,10 +668,10 @@ export default class CycleService {
         const wallet = await tx.wallet.findUnique({ where: { userId } });
 
         if (!wallet) {
-          throw new Error("Wallet not found. Please fund your account first.");
+          throw new NotFoundError("Wallet not found. Please fund your account first.");
         }
         if (wallet.balanceKobo < totalCost) {
-          throw new Error("Insufficient wallet balance for this share purchase.");
+          throw new BadRequestError("Insufficient wallet balance for this share purchase.");
         }
 
         const existing = await tx.shareholderInvestment.findUnique({
@@ -724,7 +724,7 @@ export default class CycleService {
               alreadyProcessed: true,
             };
           }
-          throw new Error("Transaction is currently being processed. Please wait.");
+          throw new ConflictError("Transaction is currently being processed. Please wait.");
         }
 
         const cycle = await tx.investmentCycle.findUnique({
@@ -732,14 +732,14 @@ export default class CycleService {
           select: { id: true, status: true, pricePerShareKobo: true, cycleName: true },
         });
 
-        if (!cycle) throw new Error("Cycle not found");
+        if (!cycle) throw new NotFoundError("Cycle not found");
         if (cycle.status !== CycleStatus.ACTIVE) {
-          throw new Error(
+          throw new BadRequestError(
             `Auto-invest requires cycle to be ACTIVE — current status is "${cycle.status}"`
           );
         }
         if (cycle.pricePerShareKobo <= 0n) {
-          throw new Error("Cycle has invalid pricePerShareKobo");
+          throw new BadRequestError("Cycle has invalid pricePerShareKobo");
         }
 
         const user = await tx.user.findUnique({
@@ -966,7 +966,7 @@ export default class CycleService {
         },
       },
     });
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
     const investmentSummary = await prisma.shareholderInvestment.aggregate({
       where: { cycleId },
       _sum: {
@@ -1004,7 +1004,7 @@ export default class CycleService {
         select: { pricePerShareKobo: true, cycleName: true, status: true },
       }),
     ]);
-    if (!cycle) throw new Error("Cycle not found");
+    if (!cycle) throw new NotFoundError("Cycle not found");
     return serializeBigInts({
       investment: investment ?? null,
       invested: investment ?? null,

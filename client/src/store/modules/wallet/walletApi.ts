@@ -67,13 +67,13 @@ export interface AdminAdjustResponse {
 }
 
 export interface ResolveWithdrawalRequest {
-  status: "APPROVED" | "REJECTED";
+  status: "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
   adminNotes?: string;
 }
 
 export interface ResolveWithdrawalResponse {
   requestId: string;
-  status: "APPROVED" | "REJECTED";
+  status: "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
 }
 
 export interface WithdrawalRecord {
@@ -101,13 +101,22 @@ export interface TransactionsResponse {
 }
 
 export interface ListWithdrawalsRequest {
-  status?: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
+  status?: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "PROCESSED" | "REJECTED";
   page?: number;
   limit?: number;
 }
 
+export interface WithdrawalStatusCounts {
+  PENDING: number;
+  APPROVED: number;
+  TRANSFERRED: number;
+  COMPLETED: number;
+  REJECTED: number;
+}
+
 export interface ListWithdrawalsResponse {
   data: WithdrawalRecord[];
+  counts?: WithdrawalStatusCounts;
   pagination: {
     total: number;
     page: number;

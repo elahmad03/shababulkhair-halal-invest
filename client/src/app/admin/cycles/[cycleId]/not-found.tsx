@@ -13,7 +13,7 @@ export default function NotFound() {
       </Link>
       <h2 className="text-2xl font-bold mb-4">Cycle Not Found</h2>
       <p className="text-muted-foreground">
-        The cycle you're looking for doesn't exist or has been removed.
+        The cycle you&apos;re looking for doesn&apos;t exist or has been removed.
       </p>
     </div>
   )

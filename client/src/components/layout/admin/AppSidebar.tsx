@@ -6,13 +6,10 @@ import {
   LayoutDashboard,
   Recycle,
   Briefcase,
-  ArrowRightLeft,
   Users,
   IdCard,
-  Receipt,
   BookOpen,
   ArrowDownToLine,
-  Bell,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -80,16 +77,8 @@ export function AdminSidebar() {
     {
       label: "Finance",
       items: [
-        { title: "Transactions", url: "/admin/transactions", icon: ArrowRightLeft },
-        { title: "Manage Expenses", url: "/admin/expenses", icon: Receipt },
         { title: "Manage Ledger", url: "/admin/ledger", icon: BookOpen },
         { title: "Manage Withdrawals", url: "/admin/withdrawals", icon: ArrowDownToLine },
-      ],
-    },
-    {
-      label: "System",
-      items: [
-        { title: "Manage Notifications", url: "/admin/notifications", icon: Bell },
       ],
     },
   ];

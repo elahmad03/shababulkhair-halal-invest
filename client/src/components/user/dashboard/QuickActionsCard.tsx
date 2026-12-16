@@ -15,14 +15,14 @@ export function QuickActionsCard({ pendingWithdrawalsCount }: QuickActionsCardPr
       </CardHeader>
       <CardContent className="space-y-3">
         <Button asChild className="w-full justify-start rounded-lg">
-          <Link href="/user/wallet/funding">
+          <Link href="/user/wallet?action=deposit">
             <ArrowDownToLine className="mr-2 h-5 w-5" />
             Fund Wallet
           </Link>
         </Button>
 
         <Button asChild variant="secondary" className="w-full justify-between rounded-lg">
-          <Link href="/user/wallet/withdraw">
+          <Link href="/user/wallet?action=withdraw">
             <span className="flex items-center">
               <ArrowUpFromLine className="mr-2 h-5 w-5" />
               Request Withdrawal

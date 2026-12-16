@@ -161,10 +161,10 @@ export default class VentureService {
         include: { cycle: { select: { status: true } } },
       });
 
-      if (!venture) throw new Error("Venture not found");
+      if (!venture) throw new NotFoundError("Venture not found");
 
       if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
+        throw new BadRequestError(
           `Cannot update a venture in a "${venture.cycle.status}" cycle.`
         );
       }
@@ -175,8 +175,8 @@ export default class VentureService {
           where:  { id: input.managedById },
           select: { id: true, status: true },
         });
-        if (!manager) throw new Error("New manager not found");
-        if (manager.status !== "ACTIVE") throw new Error("New manager account is not active");
+        if (!manager) throw new NotFoundError("New manager not found");
+        if (manager.status !== "ACTIVE") throw new BadRequestError("New manager account is not active");
       }
 
       const updated = await tx.businessVenture.update({
@@ -291,16 +291,16 @@ export default class VentureService {
         include: { cycle: { select: { status: true, id: true } } },
       });
 
-      if (!venture) throw new Error("Venture not found");
+      if (!venture) throw new NotFoundError("Venture not found");
 
       if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
+        throw new BadRequestError(
           `Cannot delete a venture in a "${venture.cycle.status}" cycle.`
         );
       }
 
       if (venture.profitRealizedKobo > 0n) {
-        throw new Error(
+        throw new BadRequestError(
           "Cannot delete a venture that has recorded profit. " +
           "Set profit to 0 first if this was entered in error."
         );

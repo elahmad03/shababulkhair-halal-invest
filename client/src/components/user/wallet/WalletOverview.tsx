@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion"; 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,15 @@ export default function WalletOverview({
   const activeCycleKobo = toSafeBigInt(activeCycleLockedKobo);
   const pendingWithdrawKobo = toSafeBigInt(pendingWithdrawalKobo);
   const availableNaira = Number(availableKobo) / 100;
+
+  useEffect(() => {
+    const action = new URLSearchParams(window.location.search).get("action");
+    if (action === "deposit") {
+      setIsDepositOpen(true);
+    } else if (action === "withdraw" && availableNaira > 0) {
+      setIsWithdrawOpen(true);
+    }
+  }, [availableNaira]);
 
   return (
     <>
