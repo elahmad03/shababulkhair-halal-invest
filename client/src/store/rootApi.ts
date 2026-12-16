@@ -137,7 +137,8 @@ export const rootApi = createApi({
     // Organizational Ledger
     "OrgLedger",
     "Dashboard",
-    "Withdrawals"
+    "Withdrawals",
+    "Emergency"
   ],
   endpoints: () => ({}),
 });

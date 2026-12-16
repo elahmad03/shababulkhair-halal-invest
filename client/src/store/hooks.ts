@@ -21,5 +21,8 @@ export * from "@/store/modules/kyc/kycApi";
 // Notification API hooks
 export * from "@/store/modules/notification/notificationApi";
 
+// Emergency API hooks
+export * from "@/store/modules/emergency/emergencyApi";
+
 // Note: Venture-specific hooks use separate naming to avoid conflicts with cycleApi
 // Import directly from ventureApi if needed:

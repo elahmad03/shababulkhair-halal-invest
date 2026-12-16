@@ -25,6 +25,7 @@ import {
   adminDashboardRoutes,
 } from "./modules/dashboard/dashboard.routes";
 import notificationRoutes from "./modules/notifications/notification.routes";
+import emergencyRoutes from "./modules/emergency/emergency.routes";
 
 // ─── Create app ───────────────────────────────────────────────────────────────
 const app = express();
@@ -171,6 +172,7 @@ app.use(`${API}/ledger`, ledgerRoutes);
 app.use(`${API}/dashboard`, memberDashboardRoutes);
 app.use(`${API}/admin/dashboard`, adminDashboardRoutes);
 app.use(`${API}/notifications`, notificationRoutes);
+app.use(`${API}/emergency`, emergencyRoutes);
 
 // ─── Global error handler — MUST be last ─────────────────────────────────────
 app.use(errorHandler);

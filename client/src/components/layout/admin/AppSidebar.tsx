@@ -10,6 +10,7 @@ import {
   IdCard,
   BookOpen,
   ArrowDownToLine,
+  AlertTriangle,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -79,6 +80,7 @@ export function AdminSidebar() {
       items: [
         { title: "Manage Ledger", url: "/admin/ledger", icon: BookOpen },
         { title: "Manage Withdrawals", url: "/admin/withdrawals", icon: ArrowDownToLine },
+        { title: "Emergency Requests", url: "/admin/emergency", icon: AlertTriangle },
       ],
     },
   ];

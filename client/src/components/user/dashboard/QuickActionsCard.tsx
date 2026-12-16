@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpFromLine, Layers, Settings } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Layers, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -39,6 +39,13 @@ export function QuickActionsCard({ pendingWithdrawalsCount }: QuickActionsCardPr
           <Link href="/user/cycles">
             <Layers className="mr-2 h-5 w-5" />
             Explore Cycles
+          </Link>
+        </Button>
+
+        <Button asChild variant="outline" className="w-full justify-start rounded-lg">
+          <Link href="/user/emergency">
+            <AlertTriangle className="mr-2 h-5 w-5" />
+            Emergency Request
           </Link>
         </Button>
 
