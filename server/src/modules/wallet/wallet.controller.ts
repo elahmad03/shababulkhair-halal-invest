@@ -67,10 +67,15 @@ export const adminAdjust = catchAsync(async (req: AuthenticatedRequest, res: Res
 
 export const resolveWithdrawal = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { status, adminNotes } = resolveWithdrawalSchema.parse(req.body);
+  const { status, adminNotes, rejectionReason } = resolveWithdrawalSchema.parse(req.body);
   const adminId = req.user!.userId;
 
-  const result = await WalletService.resolveWithdrawal(id, adminId, status, adminNotes);
+  const result = await WalletService.resolveWithdrawal(
+    id,
+    adminId,
+    status,
+    adminNotes || rejectionReason
+  );
   res.status(200).json(successResponse(result, `Withdrawal ${status.toLowerCase()} successfully`));
 });
 

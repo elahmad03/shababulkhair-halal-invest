@@ -6,6 +6,8 @@ export interface WalletBalance {
   balanceKobo: string;
   lockedBalanceKobo: string;
   totalKobo: string;
+  activeCycleLockedKobo?: string;
+  pendingWithdrawalKobo?: string;
 }
 
 export interface WalletTransaction {
@@ -21,6 +23,8 @@ export interface WalletTransaction {
 export interface WalletSummary {
   balanceKobo: string;
   lockedBalanceKobo: string;
+  activeCycleLockedKobo?: string;
+  pendingWithdrawalKobo?: string;
   recentTransactions: WalletTransaction[];
 }
 
@@ -47,6 +51,7 @@ export interface WithdrawResponse {
   requestId: string;
   status: string;
   amountKobo: string;
+  disbursementType?: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
 }
 
 export interface AdminAdjustRequest {
@@ -62,8 +67,13 @@ export interface AdminAdjustResponse {
 }
 
 export interface ResolveWithdrawalRequest {
-  status: "APPROVED" | "REJECTED";
-  rejectionReason?: string;
+  status: "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
+  adminNotes?: string;
+}
+
+export interface ResolveWithdrawalResponse {
+  requestId: string;
+  status: "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
 }
 
 export interface WithdrawalRecord {
@@ -72,13 +82,15 @@ export interface WithdrawalRecord {
   userName: string;
   userEmail: string;
   amountKobo: string;
+  disbursementType: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
   bankName: string;
   accountNumber: string;
   accountName: string;
   status: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
-  rejectionReason?: string;
+  adminNote?: string | null;
+  rejectionReason?: string | null;
   requestedAt: string;
-  processedAt?: string;
+  processedAt?: string | null;
 }
 
 export interface TransactionsResponse {
@@ -89,13 +101,22 @@ export interface TransactionsResponse {
 }
 
 export interface ListWithdrawalsRequest {
-  status?: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED";
+  status?: "PENDING" | "APPROVED" | "TRANSFERRED" | "COMPLETED" | "PROCESSED" | "REJECTED";
   page?: number;
   limit?: number;
 }
 
+export interface WithdrawalStatusCounts {
+  PENDING: number;
+  APPROVED: number;
+  TRANSFERRED: number;
+  COMPLETED: number;
+  REJECTED: number;
+}
+
 export interface ListWithdrawalsResponse {
   data: WithdrawalRecord[];
+  counts?: WithdrawalStatusCounts;
   pagination: {
     total: number;
     page: number;
@@ -147,7 +168,7 @@ export const walletApi = rootApi.injectEndpoints({
         method: "POST", 
         body 
       }),
-      invalidatesTags: ["Wallet"],
+      invalidatesTags: ["Wallet", "Withdrawals"],
     }),
 
     // GET /api/wallet/transactions - Get transaction history
@@ -189,7 +210,7 @@ export const walletApi = rootApi.injectEndpoints({
 
     // POST /api/wallet/admin/withdrawals/:id/resolve - Resolve withdrawal request
     resolveWithdrawal: build.mutation<
-      { data: WithdrawalRecord },
+      { data: ResolveWithdrawalResponse },
       { id: string; body: ResolveWithdrawalRequest }
     >({
       query: ({ id, body }) => ({

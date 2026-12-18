@@ -1,3 +1,4 @@
+import { BadRequestError } from "../../utils/errors";
 import { Kobo } from "../shared/money";
 
 type Investment = {
@@ -33,7 +34,7 @@ export function calculatePayouts(params: {
   );
 
   if (totalShares === 0n) {
-    throw new Error("Total shares cannot be zero");
+    throw new BadRequestError("Total shares cannot be zero");
   }
 
   const investorPoolKobo =

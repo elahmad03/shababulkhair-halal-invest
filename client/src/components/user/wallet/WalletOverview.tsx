@@ -1,25 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion"; 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowDownToLine, ArrowUpFromLine, Lock } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Clock, Lock, TrendingUp } from "lucide-react";
+import { formatCurrency } from "@/lib/utils";
 import DepositModal from "./DepositModal";
 import WithdrawModal from "./WithdrawalModal";
 
 interface WalletOverviewProps {
   balanceKobo: string;
   lockedBalanceKobo: string;
+  activeCycleLockedKobo?: string;
+  pendingWithdrawalKobo?: string;
 }
 
-export default function WalletOverview({ balanceKobo, lockedBalanceKobo }: WalletOverviewProps) {
+function toSafeBigInt(val?: string): bigint {
+  try {
+    return BigInt(val || "0");
+  } catch {
+    return 0n;
+  }
+}
+
+export default function WalletOverview({
+  balanceKobo,
+  lockedBalanceKobo,
+  activeCycleLockedKobo,
+  pendingWithdrawalKobo,
+}: WalletOverviewProps) {
   const [isDepositOpen, setIsDepositOpen] = useState(false);
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
 
-  // Convert Kobo to Naira for display
-  const availableNaira = Number(balanceKobo) / 100;
-  const lockedNaira = Number(lockedBalanceKobo) / 100;
+  const availableKobo = toSafeBigInt(balanceKobo);
+  const lockedKobo = toSafeBigInt(lockedBalanceKobo);
+  const activeCycleKobo = toSafeBigInt(activeCycleLockedKobo);
+  const pendingWithdrawKobo = toSafeBigInt(pendingWithdrawalKobo);
+  const availableNaira = Number(availableKobo) / 100;
+
+  useEffect(() => {
+    const action = new URLSearchParams(window.location.search).get("action");
+    if (action === "deposit") {
+      setIsDepositOpen(true);
+    } else if (action === "withdraw" && availableNaira > 0) {
+      setIsWithdrawOpen(true);
+    }
+  }, [availableNaira]);
 
   return (
     <>
@@ -39,17 +66,35 @@ export default function WalletOverview({ balanceKobo, lockedBalanceKobo }: Walle
             animate={{ opacity: 1, y: 0 }}
             className="text-4xl font-bold tracking-tighter"
           >
-            ₦{availableNaira.toLocaleString("en-NG", { minimumFractionDigits: 2 })}
+            {formatCurrency(availableKobo)}
           </motion.div>
 
-          {lockedNaira > 0 && (
-            <motion.div 
+          {(activeCycleKobo > 0n || pendingWithdrawKobo > 0n || lockedKobo > 0n) && (
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mt-3 flex items-center text-sm text-amber-600 bg-amber-50 px-3 py-1.5 rounded-md w-max"
+              className="mt-3 flex flex-wrap gap-2"
             >
-              <Lock className="w-3 h-3 mr-1.5" />
-              ₦{lockedNaira.toLocaleString("en-NG")} pending withdrawal
+              {activeCycleKobo > 0n && (
+                <div className="inline-flex items-center text-xs sm:text-sm text-primary bg-primary/10 px-3 py-1.5 rounded-md">
+                  <TrendingUp className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                  <span>{formatCurrency(activeCycleKobo)} in active cycle</span>
+                </div>
+              )}
+
+              {pendingWithdrawKobo > 0n && (
+                <div className="inline-flex items-center text-xs sm:text-sm text-foreground bg-muted border border-border px-3 py-1.5 rounded-md">
+                  <Clock className="w-3.5 h-3.5 mr-1.5 shrink-0 text-muted-foreground" />
+                  <span>{formatCurrency(pendingWithdrawKobo)} pending withdrawal</span>
+                </div>
+              )}
+
+              {activeCycleKobo === 0n && pendingWithdrawKobo === 0n && lockedKobo > 0n && (
+                <div className="inline-flex items-center text-xs sm:text-sm text-muted-foreground bg-muted border border-border px-3 py-1.5 rounded-md">
+                  <Lock className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                  <span>{formatCurrency(lockedKobo)} locked</span>
+                </div>
+              )}
             </motion.div>
           )}
 

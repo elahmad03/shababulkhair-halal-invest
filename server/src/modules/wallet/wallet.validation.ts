@@ -12,9 +12,18 @@ export const withdrawSchema = z.object({
     .int("Amount must be a whole number (in kobo)")
     .positive("Amount must be greater than zero"),
   disbursementType: z.enum(["WALLET_BALANCE", "PROFIT_ONLY", "FULL_DIVESTMENT"]).default("WALLET_BALANCE"),
-  bankAccountId: z.string().min(1, "Please select a bank account"), 
+  bankAccountId: z.string().uuid("Invalid bank account ID").optional(),
+  bankName: z.string().trim().min(1, "Bank name is required").optional(),
+  accountNumber: z.string().trim().min(1, "Account number is required").max(20, "Account number cannot exceed 20 characters").optional(),
+  accountName: z.string().trim().min(1, "Account name is required").optional(),
   relatedCycleId: z.string().uuid().optional().nullable(),
-});
+}).refine(
+  (data) => Boolean(data.bankAccountId) || (Boolean(data.bankName) && Boolean(data.accountNumber) && Boolean(data.accountName)),
+  {
+    message: "Please provide a bank account ID or full bank account details",
+    path: ["bankAccountId"],
+  }
+);
 
 export const adminAdjustSchema = z.object({
   userId: z.string().uuid("Invalid user ID"),
@@ -30,16 +39,18 @@ export const paginationSchema = z.object({
 });
 
 export const listWithdrawalsSchema = z.object({
-  status: z.enum(["PENDING", "APPROVED", "TRANSFERRED", "COMPLETED", "REJECTED"]).optional(),
+  status: z.enum(["PENDING", "APPROVED", "TRANSFERRED", "COMPLETED", "PROCESSED", "REJECTED"]).optional(),
   page: z.coerce.number().int().min(1, "Page must be at least 1").default(1),
   limit: z.coerce.number().int().min(1, "Limit must be at least 1").max(100, "Limit cannot exceed 100").default(20),
 });
 
 export const resolveWithdrawalSchema = z.object({
-  status: z.enum(["APPROVED", "REJECTED"]),
-  adminNotes: z.string().optional(),
+  status: z.enum(["APPROVED", "TRANSFERRED", "COMPLETED", "REJECTED"]),
+  adminNotes: z.string().trim().optional(),
+  rejectionReason: z.string().trim().optional(),
 }).refine((data) => {
-  if (data.status === "REJECTED" && (!data.adminNotes || data.adminNotes.trim() === "")) {
+  const note = data.adminNotes || data.rejectionReason;
+  if (data.status === "REJECTED" && (!note || note.trim() === "")) {
     return false;
   }
   return true;

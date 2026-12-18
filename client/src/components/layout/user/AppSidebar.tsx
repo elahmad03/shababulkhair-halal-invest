@@ -8,6 +8,7 @@ import {
   Wallet,
   TrendingUp,
   Bell,
+  AlertTriangle,
 } from "lucide-react";
 import {
   Sidebar,
@@ -31,6 +32,7 @@ const items = [
   { title: "Cycle", url: "/user/cycles", icon: Recycle },
   { title: "Wallet", url: "/user/wallet", icon: Wallet },
   { title: "Investment", url: "/user/investments", icon: TrendingUp },
+  { title: "Emergency", url: "/user/emergency", icon: AlertTriangle },
   { title: "Notifications", url: "/user/notifications", icon: Bell },
 ];
 

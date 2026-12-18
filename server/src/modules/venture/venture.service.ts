@@ -12,7 +12,7 @@
  *    but a venture cannot be deleted once it has recorded profit
  */
 
-import { CycleStatus } from "@prisma/client";
+import { CycleStatus, DistributionStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import cloudinary from "../../config/cloudinary";
 import { signCloudinaryAssetUrl, validateCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
@@ -34,6 +34,29 @@ function serializeBigInts<T>(obj: T): T {
 // =============================================================================
 
 export default class VentureService {
+  /**
+   * Profit can be recorded or edited while the cycle is ACTIVE or CLOSING,
+   * provided profit distribution has not already been finalized.
+   */
+  private static assertProfitEditable(cycle: {
+    status: CycleStatus;
+    profitDistributionStatus: DistributionStatus;
+  }) {
+    if (
+      cycle.status !== CycleStatus.ACTIVE &&
+      cycle.status !== CycleStatus.CLOSING
+    ) {
+      throw new BadRequestError(
+        `Profit can only be recorded on ventures in ACTIVE or CLOSING cycles — current status is "${cycle.status}".`
+      );
+    }
+
+    if (cycle.profitDistributionStatus === DistributionStatus.COMPLETED) {
+      throw new BadRequestError(
+        "Cannot modify profit after profit distribution has been completed for this cycle."
+      );
+    }
+  }
 
   // ── CREATE ────────────────────────────────────────────────────────────────
 
@@ -138,10 +161,10 @@ export default class VentureService {
         include: { cycle: { select: { status: true } } },
       });
 
-      if (!venture) throw new Error("Venture not found");
+      if (!venture) throw new NotFoundError("Venture not found");
 
       if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
+        throw new BadRequestError(
           `Cannot update a venture in a "${venture.cycle.status}" cycle.`
         );
       }
@@ -152,8 +175,8 @@ export default class VentureService {
           where:  { id: input.managedById },
           select: { id: true, status: true },
         });
-        if (!manager) throw new Error("New manager not found");
-        if (manager.status !== "ACTIVE") throw new Error("New manager account is not active");
+        if (!manager) throw new NotFoundError("New manager not found");
+        if (manager.status !== "ACTIVE") throw new BadRequestError("New manager account is not active");
       }
 
       const updated = await tx.businessVenture.update({
@@ -196,19 +219,21 @@ export default class VentureService {
     return await prisma.$transaction(async (tx) => {
       const venture = await tx.businessVenture.findUnique({
         where:   { id: ventureId },
-        include: { cycle: { select: { id: true, status: true, cycleName: true } } },
+        include: {
+          cycle: {
+            select: {
+              id: true,
+              status: true,
+              profitDistributionStatus: true,
+              cycleName: true,
+            },
+          },
+        },
       });
 
-      if (!venture) throw new Error("Venture not found");
+      if (!venture) throw new NotFoundError("Venture not found");
 
-      // Allow profit recording on ACTIVE cycles only
-      // (COMPLETED cycles are sealed — no more changes)
-      if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
-          `Profit can only be recorded on ventures in ACTIVE cycles — ` +
-          `current status is "${venture.cycle.status}".`
-        );
-      }
+      this.assertProfitEditable(venture.cycle);
 
       // ── 1. Update this venture's realized profit ───────────────────────
       const updatedVenture = await tx.businessVenture.update({
@@ -266,16 +291,16 @@ export default class VentureService {
         include: { cycle: { select: { status: true, id: true } } },
       });
 
-      if (!venture) throw new Error("Venture not found");
+      if (!venture) throw new NotFoundError("Venture not found");
 
       if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new Error(
+        throw new BadRequestError(
           `Cannot delete a venture in a "${venture.cycle.status}" cycle.`
         );
       }
 
       if (venture.profitRealizedKobo > 0n) {
-        throw new Error(
+        throw new BadRequestError(
           "Cannot delete a venture that has recorded profit. " +
           "Set profit to 0 first if this was entered in error."
         );
@@ -553,14 +578,20 @@ export default class VentureService {
     return await prisma.$transaction(async (tx) => {
       const venture = await tx.businessVenture.findUnique({
         where: { id: ventureId },
-        include: { cycle: { select: { id: true, status: true } } },
+        include: {
+          cycle: {
+            select: {
+              id: true,
+              status: true,
+              profitDistributionStatus: true,
+            },
+          },
+        },
       });
 
       if (!venture) throw new NotFoundError("Venture not found");
 
-      if (venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new BadRequestError(`Profit entries can only be added to ventures in ACTIVE cycles.`);
-      }
+      this.assertProfitEditable(venture.cycle);
 
       const entry = await tx.ventureProfitEntry.create({
         data: {
@@ -615,7 +646,15 @@ export default class VentureService {
         where: { id: entryId },
         include: {
           venture: {
-            include: { cycle: { select: { id: true, status: true } } },
+            include: {
+              cycle: {
+                select: {
+                  id: true,
+                  status: true,
+                  profitDistributionStatus: true,
+                },
+              },
+            },
           },
         },
       });
@@ -626,9 +665,7 @@ export default class VentureService {
         throw new ForbiddenError("You can only edit your own profit entries");
       }
 
-      if (entry.venture.cycle.status !== CycleStatus.ACTIVE) {
-        throw new BadRequestError("Cannot edit profit entries for a non-active cycle");
-      }
+      this.assertProfitEditable(entry.venture.cycle);
 
       let diffKobo = 0n;
       let newAmountKobo = entry.amountKobo;

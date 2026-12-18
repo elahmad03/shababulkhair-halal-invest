@@ -24,7 +24,7 @@ const BusinessManagementPage = () => {
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null)
   const { data: cyclesData, isLoading: cyclesLoading } = useListCyclesQuery({ limit: 50 })
   const { data: committeeData, isLoading: committeeLoading } = useListUsersQuery({
-    role: "COMMITTEE",
+    role: "COMMITTEE,ADMIN",
     status: "ACTIVE",
     limit: 100,
   })
@@ -59,6 +59,7 @@ const BusinessManagementPage = () => {
       firstName: u.firstName,
       lastName: u.lastName,
       email: u.email,
+      role: u.role,
     }))
   }, [committeeData])
 

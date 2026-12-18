@@ -52,12 +52,12 @@ export default function AdminDashboardPage() {
           <>
             <KpiCard
               title="Total Capital Under Management"
-              value={formatCurrency(parseInt(kpi.totalCapitalUnderManagement) / 100)}
+              value={formatCurrency(kpi.totalCapitalUnderManagement)}
               icon={<Banknote className="h-4 w-4 text-muted-foreground" />}
             />
             <KpiCard
               title="Total Profit Distributed"
-              value={formatCurrency(parseInt(kpi.totalProfitDistributed) / 100)}
+              value={formatCurrency(kpi.totalProfitDistributed)}
               icon={<TrendingUp className="h-4 w-4 text-muted-foreground" />}
             />
             <KpiCard

@@ -62,7 +62,7 @@ import { VerificationTokenType } from '@prisma/client';
 
 async function generateAndSendOtp(userId: string, email: string, purpose: OtpPurpose) {
   const otp = await saveOTP(userId, purpose);
-  logger.info(`[Auth OTP] Generated OTP for ${email} (purpose: ${purpose}): ${otp}`);
+  logger.info(`[Auth OTP] Generated OTP for ${email} (purpose: ${purpose})`);
 
   try {
     const tokenType = purpose === "PASSWORD_RESET" 

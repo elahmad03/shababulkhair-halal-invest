@@ -1,27 +1,34 @@
 "use client";
 
 import { use } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import CycleSummaryCard from "@/components/user/cycles/cycleDetails/CycleSummaryCard";
 import StickyInvestmentBar from "@/components/user/cycles/cycleDetails/StickyInvestmentbar";
 import FloatingInvestmentFooter from "@/components/user/cycles/cycleDetails/FloatingInvestmentFooter";
-import { useGetCycleByIdQuery } from "@/store/hooks";
+import DownloadReceiptButton from "@/components/user/investments/details/DownloadButtonReceipt";
+import { useAppSelector, useGetCycleByIdQuery, useGetMemberPositionQuery } from "@/store/hooks";
+import { selectCurrentUser } from "@/store/modules/auth/authSlice";
 import { formatCurrency, formatDuration } from "@/lib/utils";
 import { format } from "date-fns";
 import {
+  ArrowLeft,
   Calendar,
   Clock,
   Target,
   TrendingUp,
-  Briefcase,
   Shield,
   AlertCircle,
   Loader2,
+  Users,
+  Layers,
+  Wallet,
 } from "lucide-react";
-import type { Cycle } from "@/store/modules/cycle/cycle.types";
+import type { Cycle, MemberPosition } from "@/store/modules/cycle/cycle.types";
 
 interface CycleDetailsPageProps {
   params: Promise<{
@@ -29,31 +36,59 @@ interface CycleDetailsPageProps {
   }>;
 }
 
-const CycleDetailsPageContent = ({
+const STATUS_BADGE: Record<
+  string,
+  { label: string; variant: "default" | "secondary" | "outline" }
+> = {
+  OPEN_FOR_INVESTMENT: { label: "Open for Investment", variant: "default" },
+  ACTIVE: { label: "Active", variant: "secondary" },
+  CLOSING: { label: "Closing Window", variant: "outline" },
+  COMPLETED: { label: "Completed", variant: "outline" },
+  PENDING: { label: "Pending", variant: "outline" },
+};
+
+const formatDateSafe = (
+  dateStr?: string | null,
+  formatPattern = "MMM dd, yyyy",
+  fallback = "TBA"
+) => {
+  if (!dateStr) return fallback;
+  try {
+    const d = new Date(dateStr);
+    return isNaN(d.getTime()) ? fallback : format(d, formatPattern);
+  } catch {
+    return fallback;
+  }
+};
+
+function CycleDetailsPageContent({
   cycle,
+  position,
+  investorName,
+  investorEmail,
   isLoading,
   isError,
   error,
 }: {
-  cycleId: string;
   cycle: Cycle | null;
+  position: MemberPosition | null;
+  investorName: string;
+  investorEmail?: string;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
-}) => {
-  // Loading state
+}) {
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center space-y-4">
-          <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
-          <p className="text-lg text-muted-foreground">Loading cycle details...</p>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="space-y-3 text-center">
+          <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Loading cycle details...</p>
         </div>
       </div>
     );
   }
 
-  // Error state
   if (isError || !cycle) {
     const errorMessage =
       error &&
@@ -66,7 +101,7 @@ const CycleDetailsPageContent = ({
         : "Failed to load cycle details. Please try again.";
 
     return (
-      <div className="container mx-auto px-4 py-8">
+      <div className=" p-4 md:p-6">
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>{errorMessage}</AlertDescription>
@@ -75,185 +110,328 @@ const CycleDetailsPageContent = ({
     );
   }
 
-  const getStatusConfig = (status: string) => {
-    switch (status) {
-      case "OPEN_FOR_INVESTMENT":
-        return { label: "Open for Investment", variant: "default" as const };
-      case "ACTIVE":
-        return { label: "Active", variant: "secondary" as const };
-      case "CLOSING":
-        return { label: "Closing", variant: "outline" as const };
-      case "COMPLETED":
-        return { label: "Completed", variant: "outline" as const };
-      default:
-        return { label: "Pending", variant: "outline" as const };
-    }
-  };
+  const statusInfo = STATUS_BADGE[cycle.status ?? "PENDING"] ?? STATUS_BADGE.PENDING;
+  const isOpenForInvestment = cycle.status === "OPEN_FOR_INVESTMENT";
 
-  const statusConfig = getStatusConfig(cycle.status ?? "PENDING");
-  const pricePerShare = Number(cycle.pricePerShareKobo);
+  const totalInvestedKobo = BigInt(cycle.totalInvestedKobo ?? "0");
+  const totalSharesAllocated = Number(cycle.totalSharesAllocated ?? 0);
+  const membersInvested = Number(cycle._count?.investments ?? 0);
 
-  const formatDateSafe = (dateStr?: string | null, formatPattern = "PPP") => {
-    if (!dateStr) return "N/A";
-    try {
-      const d = new Date(dateStr);
-      return isNaN(d.getTime()) ? "N/A" : format(d, formatPattern);
-    } catch {
-      return "N/A";
-    }
-  };
+  const myInvestment = position?.investment ?? position?.invested ?? null;
+  const myShares = Number(myInvestment?.sharesAllocated ?? 0);
+  const myAmountKobo = BigInt(myInvestment?.amountInvestedKobo ?? "0");
+  const myProfitKobo = BigInt(myInvestment?.profitEarnedKobo ?? "0");
+  const hasPosition = myShares > 0 || myAmountKobo > 0n;
+
+  const poolSharePercent =
+    totalSharesAllocated > 0 && myShares > 0
+      ? ((myShares / totalSharesAllocated) * 100).toFixed(2)
+      : "0.00";
 
   return (
     <>
       <StickyInvestmentBar cycle={cycle} />
 
       <main className="min-h-screen pb-24 lg:pb-8">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+        <div className="space-y-6 p-4 md:p-6">
+          {/* Back Navigation */}
+          <div>
+            <Button asChild variant="ghost" size="sm" className="-ml-2 rounded-lg">
+              <Link href="/user/cycles">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back to Investment Cycles
+              </Link>
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left Column - Main Content */}
-            <div className="lg:col-span-7 space-y-6">
-              {/* Hero Section */}
-              <Card className="border">
-                <CardHeader className="space-y-4">
-                  <Badge variant={statusConfig.variant} className="w-fit">
-                    {statusConfig.label}
-                  </Badge>
-                  <div>
-                    <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-2">
+            <div className="space-y-6 lg:col-span-7">
+              {/* Hero Card */}
+              <Card className="rounded-xl border-border bg-card">
+                <CardHeader className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge variant={statusInfo.variant} className="rounded-md">
+                      {statusInfo.label}
+                    </Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Created {formatDateSafe(cycle.createdAt, "MMM dd, yyyy", "-")}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <CardTitle className="text-2xl font-bold tracking-tight sm:text-3xl">
                       {cycle.cycleName}
-                    </h1>
-                    <p className="text-xl sm:text-2xl font-semibold text-primary">
-                      {formatCurrency(pricePerShare)} per share
+                    </CardTitle>
+                    <p className="font-mono text-lg font-semibold text-primary sm:text-xl">
+                      {formatCurrency(cycle.pricePerShareKobo)} per share
                     </p>
                   </div>
+                  {cycle.description && (
+                    <CardDescription className="text-sm leading-relaxed">
+                      {cycle.description}
+                    </CardDescription>
+                  )}
                 </CardHeader>
               </Card>
 
-              {/* The Offer - Key Terms */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-2xl">The Offer</CardTitle>
+              {/* Live Pool & Participation Metrics */}
+              <section
+                aria-label="Cycle Pool Metrics"
+                className="grid grid-cols-2 gap-4 sm:grid-cols-4"
+              >
+                <Card className="rounded-xl">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">Total Invested</p>
+                      <Wallet className="h-4 w-4 text-primary shrink-0" />
+                    </div>
+                    <p className="mt-2 font-mono text-lg font-bold text-foreground truncate">
+                      {formatCurrency(totalInvestedKobo)}
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-xl">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">Shares Sold</p>
+                      <Layers className="h-4 w-4 text-primary shrink-0" />
+                    </div>
+                    <p className="mt-2 font-mono text-lg font-bold text-foreground">
+                      {totalSharesAllocated.toLocaleString()}
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-xl">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">Members</p>
+                      <Users className="h-4 w-4 text-primary shrink-0" />
+                    </div>
+                    <p className="mt-2 font-mono text-lg font-bold text-foreground">
+                      {membersInvested.toLocaleString()}
+                    </p>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-xl">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-muted-foreground">Share Price</p>
+                      <TrendingUp className="h-4 w-4 text-primary shrink-0" />
+                    </div>
+                    <p className="mt-2 font-mono text-lg font-bold text-foreground truncate">
+                      {formatCurrency(cycle.pricePerShareKobo)}
+                    </p>
+                  </CardContent>
+                </Card>
+              </section>
+
+              {/* Member's Own Position */}
+              <Card className="rounded-xl border-primary/30 bg-card">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="text-lg">Your Position</CardTitle>
+                    {hasPosition && (
+                      <Badge variant="secondary" className="rounded-md font-mono">
+                        {poolSharePercent}% of pool
+                      </Badge>
+                    )}
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    {/* Funding Window */}
-                    <div className="flex items-start gap-4">
-                      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <Calendar className="h-6 w-6 text-primary" />
+                  {hasPosition && myInvestment ? (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                        <div>
+                          <p className="text-xs text-muted-foreground">Shares Held</p>
+                          <p className="font-mono text-lg font-bold text-foreground">
+                            {myShares.toLocaleString()}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Amount Invested</p>
+                          <p className="font-mono text-lg font-bold text-foreground">
+                            {formatCurrency(myAmountKobo)}
+                          </p>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1">
+                          <p className="text-xs text-muted-foreground">Profit Earned</p>
+                          <p className="font-mono text-lg font-bold text-primary">
+                            {myProfitKobo > 0n
+                              ? `+${formatCurrency(myProfitKobo)}`
+                              : cycle.profitDistributionStatus === "COMPLETED"
+                              ? formatCurrency(0n)
+                              : "Pending"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row">
+                        <DownloadReceiptButton
+                          investment={myInvestment}
+                          cycle={cycle}
+                          user={{ fullName: investorName, email: investorEmail }}
+                          pricePerShare={BigInt(cycle.pricePerShareKobo ?? "1000000")}
+                          variant="outline"
+                          className="w-full rounded-lg sm:w-auto"
+                        />
+                        <Button asChild variant="ghost" className="w-full rounded-lg sm:w-auto">
+                          <Link href={`/user/investments/${myInvestment.id}`}>
+                            View Certificate
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-sm text-muted-foreground">
+                        {isOpenForInvestment
+                          ? "You have not purchased shares in this cycle yet."
+                          : "You do not hold shares in this investment cycle."}
+                      </p>
+                      {isOpenForInvestment && (
+                        <Button asChild size="sm" className="rounded-lg shrink-0">
+                          <Link href={`/user/invest/${cycle.id}`}>
+                            <TrendingUp className="mr-2 h-4 w-4" />
+                            Purchase Shares
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Funding Window & Lifecycle Schedule */}
+              <Card className="rounded-xl">
+                <CardHeader>
+                  <CardTitle className="text-lg">Funding Window & Schedule</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="flex items-start gap-3 rounded-lg border border-border p-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                        <Calendar className="h-4 w-4 text-primary" />
                       </div>
                       <div>
-                        <p className="text-sm text-muted-foreground">Funding Window</p>
-                        <p className="font-semibold">
-                          {formatDateSafe(cycle.fundingOpensAt, "MMM dd")} - {formatDateSafe(cycle.fundingClosesAt, "MMM dd, yyyy")}
+                        <p className="text-xs text-muted-foreground">Funding Opens</p>
+                        <p className="font-mono text-sm font-semibold text-foreground">
+                          {formatDateSafe(cycle.fundingOpensAt, "MMM dd, yyyy", "Open Now")}
                         </p>
                       </div>
                     </div>
 
-                    {/* Duration */}
-                    <div className="flex items-start gap-4">
-                      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <Clock className="h-6 w-6 text-primary" />
+                    <div className="flex items-start gap-3 rounded-lg border border-border p-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                        <Calendar className="h-4 w-4 text-primary" />
                       </div>
                       <div>
-                        <p className="text-sm text-muted-foreground">Cycle Duration</p>
-                        <p className="font-semibold">
-                          {formatDuration(cycle.activeStartsAt, cycle.activeEndsAt, "N/A")}
+                        <p className="text-xs text-muted-foreground">Funding Closes</p>
+                        <p className="font-mono text-sm font-semibold text-foreground">
+                          {formatDateSafe(cycle.fundingClosesAt, "MMM dd, yyyy", "Until Closed")}
                         </p>
                       </div>
                     </div>
 
-                    {/* Maturity Date */}
-                    <div className="flex items-start gap-4">
-                      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <Target className="h-6 w-6 text-primary" />
+                    <div className="flex items-start gap-3 rounded-lg border border-border p-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                        <Clock className="h-4 w-4 text-primary" />
                       </div>
                       <div>
-                        <p className="text-sm text-muted-foreground">Maturity Date</p>
-                        <p className="font-semibold">
-                          {formatDateSafe(cycle.activeEndsAt, "MMMM dd, yyyy")}
+                        <p className="text-xs text-muted-foreground">Cycle Duration</p>
+                        <p className="font-mono text-sm font-semibold text-foreground">
+                          {formatDuration(cycle.activeStartsAt, cycle.activeEndsAt, "TBA")}
                         </p>
                       </div>
                     </div>
 
-                    {/* Allocation */}
-                    <div className="flex items-start gap-4">
-                      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                        <Briefcase className="h-6 w-6 text-primary" />
+                    <div className="flex items-start gap-3 rounded-lg border border-border p-3.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                        <Target className="h-4 w-4 text-primary" />
                       </div>
                       <div>
-                        <p className="text-sm text-muted-foreground">Projected Allocation</p>
-                        <p className="font-semibold">Halal Enterprise & Trading</p>
+                        <p className="text-xs text-muted-foreground">Maturity Date</p>
+                        <p className="font-mono text-sm font-semibold text-foreground">
+                          {formatDateSafe(cycle.activeEndsAt, "MMM dd, yyyy", "TBA")}
+                        </p>
                       </div>
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Investment Overview */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-2xl">Investment Overview</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <p className="text-base leading-relaxed text-foreground">
-                    {cycle.description ||
-                      "Capital pooled during the funding window is deployed directly to vetted community ventures operating under Shariah principles."}
-                  </p>
-                  <p className="text-base leading-relaxed text-muted-foreground">
-                    Profits realized at cycle completion are distributed to shareholders proportionally according to the agreed Mudharabah profit-sharing ratio.
-                  </p>
-                </CardContent>
-              </Card>
-
-              {/* Risk Disclosure */}
-              <Card className="border-border bg-card">
+              {/* Shariah Governance & Risk Disclosure */}
+              <Card className="rounded-xl border-border bg-card">
                 <CardHeader>
                   <div className="flex items-center gap-2">
                     <Shield className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-xl">Important Information</CardTitle>
+                    <CardTitle className="text-lg">
+                      Shariah Governance & Important Information
+                    </CardTitle>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-2 text-sm text-muted-foreground">
-                  <p>• All business ventures carry economic risks. Past performance does not guarantee future results.</p>
-                  <p>• Capital is actively deployed in real commercial operations for the duration of the active cycle.</p>
-                  <p>• Returns depend on realized business performance.</p>
+                <CardContent className="space-y-2 text-sm text-muted-foreground leading-relaxed">
+                  <p>
+                    • Capital pooled during the funding window is deployed into vetted Shariah-compliant commercial ventures under a Mudharabah profit-sharing structure.
+                  </p>
+                  <p>
+                    • Shares remain locked for the duration of the active cycle until profit distribution and settlement are completed.
+                  </p>
+                  <p>
+                    • Returns depend on realized venture performance; past performance does not guarantee future results.
+                  </p>
                 </CardContent>
               </Card>
             </div>
 
-            {/* Right Column - Desktop Summary */}
+            {/* Right Column - Desktop Sticky Summary */}
             <div className="hidden lg:block lg:col-span-5">
               <div className="sticky top-6">
-                <CycleSummaryCard cycle={cycle} />
+                <CycleSummaryCard cycle={cycle} hasPosition={hasPosition} />
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Mobile Summary */}
-        <div className="lg:hidden container mx-auto px-4 pb-6">
-          <CycleSummaryCard cycle={cycle} />
+          {/* Mobile Summary */}
+          <div className="lg:hidden">
+            <CycleSummaryCard cycle={cycle} hasPosition={hasPosition} />
+          </div>
         </div>
 
         <FloatingInvestmentFooter cycle={cycle} />
       </main>
     </>
   );
-};
+}
 
 export default function CycleDetailsPage({ params }: CycleDetailsPageProps) {
   const { cycleId } = use(params);
 
   if (!cycleId) notFound();
 
-  const { data: response, isLoading, isError, error } = useGetCycleByIdQuery(cycleId);
+  const authUser = useAppSelector(selectCurrentUser);
+  const {
+    data: response,
+    isLoading: cycleLoading,
+    isError,
+    error,
+  } = useGetCycleByIdQuery(cycleId);
+  const { data: positionResponse } = useGetMemberPositionQuery(cycleId);
+
   const cycle = response?.data ?? null;
+  const position = positionResponse?.data ?? null;
+  const investorName = authUser
+    ? `${authUser.firstName} ${authUser.lastName}`.trim()
+    : "Cooperative Member";
 
   return (
     <CycleDetailsPageContent
-      cycleId={cycleId}
       cycle={cycle}
-      isLoading={isLoading}
+      position={position}
+      investorName={investorName}
+      investorEmail={authUser?.email}
+      isLoading={cycleLoading}
       isError={isError}
       error={error}
     />

@@ -34,9 +34,13 @@ router.get("/:id", VentureController.getVentureById);
 
 /**
  * GET /ventures/:id/investors
- * List investors for a venture's cycle
+ * List investors for a venture's cycle (Admin or Committee only)
  */
-router.get("/:id/investors", VentureController.getVentureInvestors);
+router.get(
+  "/:id/investors",
+  authorizeRoles("ADMIN", "COMMITTEE"),
+  VentureController.getVentureInvestors
+);
 
 /**
  * GET /ventures/:id/agreement-receipt

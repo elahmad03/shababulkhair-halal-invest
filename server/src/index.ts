@@ -1,6 +1,5 @@
 import app, { initializeApp } from "./app";
 import { env } from "./config";
-import { initializeSocket } from "./services/socket.service";
 
 const PORT = env.PORT || 8000;
 
@@ -15,10 +14,6 @@ const PORT = env.PORT || 8000;
   const server = app.listen(PORT, () => {
     console.log(`🚀 Server running at http://localhost:${PORT}`);
   });
-
-  // Attach Socket.io to the http server
-  initializeSocket(server);
-  console.log("⚡ Socket.io initialized");
 
   // Graceful shutdown
   process.on("SIGINT", () => {

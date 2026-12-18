@@ -84,8 +84,8 @@ export default function Topbar() {
 
       {/* Right: Actions & Profile */}
       <div className="flex items-center gap-2 sm:gap-4">
-        {/* Notifications (Mocked until API is ready) */}
-        {/* <NotificationDropdown notifications={[]} userId={user?.id || 0} /> */}
+        {/* Notifications */}
+        <NotificationDropdown />
 
         {/* Theme Toggle */}
         {mounted ? (

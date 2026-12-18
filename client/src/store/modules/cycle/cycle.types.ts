@@ -9,6 +9,27 @@ export type CycleStatus =
 
 // ─── Core Cycle Interface ─────────────────────────────────────────────────────
 
+export interface CycleBusinessVenture {
+  id: string;
+  cycleId: string;
+  managedById: string;
+  companyName: string;
+  businessDescription?: string | null;
+  allocatedAmountKobo: string;
+  expectedProfitKobo: string;
+  profitRealizedKobo: string;
+  status: "FUNDED" | "OPERATING" | "LIQUIDATED" | string;
+  agreementReceiptUrl?: string | null;
+  managedBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email?: string;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Cycle {
   id: string;
   cycleName: string;
@@ -22,11 +43,13 @@ export interface Cycle {
   activeEndsAt: string | null;
   description?: string | null;
   totalInvestedKobo?: string;
+  totalSharesAllocated?: string | number;
   totalProfitRealizedKobo?: string;
   investorProfitPoolKobo?: string;
   orgProfitShareKobo?: string;
   profitDistributionStatus?: "PENDING" | "COMPLETED" | string;
   createdAt: string;
+  businessVentures?: CycleBusinessVenture[];
   _count?: {
     investments: number;
     businessVentures: number;

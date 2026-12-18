@@ -1,11 +1,25 @@
-'use client';
+"use client";
 
-import { useRouter } from 'next/navigation';
-import { CycleCard } from './cycle-card';
-import { useGetMemberInvestmentHistoryQuery, useListCyclesQuery } from '@/store/hooks';
-import { formatCurrency } from '@/lib/utils';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { useRouter } from "next/navigation";
+import { CycleCard } from "./cycle-card";
+import {
+  useGetMemberInvestmentHistoryQuery,
+  useListCyclesQuery,
+} from "@/store/hooks";
+import { formatCurrency } from "@/lib/utils";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertCircle, Briefcase, Loader2 } from "lucide-react";
+
+function formatShortDate(dateStr?: string | null, fallback = "TBA") {
+  if (!dateStr) return fallback;
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return fallback;
+  return d.toLocaleDateString("en-NG", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 export function ActiveCyclesTab() {
   const router = useRouter();
@@ -15,47 +29,45 @@ export function ActiveCyclesTab() {
     isError: historyError,
     error: historyErrorData,
   } = useGetMemberInvestmentHistoryQuery();
-  const { data: cyclesResponse, isLoading: cyclesLoading } = useListCyclesQuery({
-    page: 1,
-    limit: 50,
-  });
+  const { data: cyclesResponse, isLoading: cyclesLoading } = useListCyclesQuery(
+    {
+      page: 1,
+      limit: 50,
+    }
+  );
 
-  const userInvestments =
-    historyResponse?.data?.filter((inv) => inv.cycle?.status === 'ACTIVE') ?? [];
   const allCycles =
     cyclesResponse?.data?.cycles ?? cyclesResponse?.data?.data ?? [];
+  const activeOrClosingCycles = allCycles.filter(
+    (c) => c.status === "ACTIVE" || c.status === "CLOSING"
+  );
+  const myInvestments = historyResponse?.data ?? [];
 
   const isLoading = historyLoading || cyclesLoading;
-  const isError = historyError;
-  const error = historyErrorData;
 
-  const handleViewDetails = (cycleId: string) => {
-    router.push(`/user/cycles/${cycleId}`);
-  };
-
-  // Loading state
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="text-center space-y-4">
-          <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
-          <p className="text-muted-foreground">Loading your active investments...</p>
+        <div className="space-y-3 text-center">
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">
+            Loading active & closing cycles...
+          </p>
         </div>
       </div>
     );
   }
 
-  // Error state
-  if (isError) {
+  if (historyError) {
     const errorMessage =
-      error &&
-      typeof error === 'object' &&
-      'data' in error &&
-      typeof error.data === 'object' &&
-      error.data !== null &&
-      'message' in error.data
-        ? (error.data as { message: string }).message
-        : 'Failed to load investments. Please try again.';
+      historyErrorData &&
+      typeof historyErrorData === "object" &&
+      "data" in historyErrorData &&
+      typeof historyErrorData.data === "object" &&
+      historyErrorData.data !== null &&
+      "message" in historyErrorData.data
+        ? (historyErrorData.data as { message: string }).message
+        : "Failed to load active cycles. Please try again.";
 
     return (
       <Alert variant="destructive">
@@ -65,62 +77,67 @@ export function ActiveCyclesTab() {
     );
   }
 
-  // Empty state
-  if (userInvestments.length === 0) {
+  if (activeOrClosingCycles.length === 0) {
     return (
-      <div className="text-center py-12">
-        <p className="text-muted-foreground text-lg">
-          You don't have any active investments yet.
+      <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card py-12 px-4 text-center">
+        <Briefcase className="mb-3 h-8 w-8 text-muted-foreground" />
+        <p className="text-base font-medium text-foreground">
+          No active or closing cycles right now
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Check the Open tab to participate in upcoming funding windows.
         </p>
       </div>
     );
   }
 
   return (
-    <section aria-label="Active Investments" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {userInvestments.map((investment) => {
-        const cycle = allCycles.find((c) => c.id === investment.cycleId) ?? investment.cycle;
+    <section
+      aria-label="Active and Closing Cycles"
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6"
+    >
+      {activeOrClosingCycles.map((cycle) => {
+        const myInv = myInvestments.find((inv) => inv.cycleId === cycle.id);
+        const totalInvested = formatCurrency(cycle.totalInvestedKobo ?? "0");
+        const sharesPurchased = Number(
+          cycle.totalSharesAllocated ?? 0
+        ).toLocaleString();
+        const membersInvested = Number(
+          cycle._count?.investments ?? 0
+        ).toLocaleString();
 
-        if (!cycle) return null;
-
-        const maturityDate = investment.cycle?.activeEndsAt || cycle.activeEndsAt;
-        const pricePerShareKobo =
-          cycle.pricePerShareKobo ??
-          investment.cycle?.pricePerShareKobo ??
-          '1000000';
+        const details = [
+          {
+            label: "Your Position",
+            value: myInv
+              ? `${Number(myInv.sharesAllocated).toLocaleString()} shares (${formatCurrency(myInv.amountInvestedKobo)})`
+              : "Not invested",
+          },
+          {
+            label: "Funding Window",
+            value: `${formatShortDate(cycle.fundingOpensAt, "-")} – ${formatShortDate(cycle.fundingClosesAt, "-")}`,
+          },
+          {
+            label: "Maturity Date",
+            value: formatShortDate(cycle.activeEndsAt, "TBA"),
+          },
+        ];
 
         return (
           <CycleCard
-            key={investment.cycleId}
+            key={cycle.id}
             title={cycle.cycleName}
-            status="ACTIVE"
-            details={[
-              {
-                label: 'My Investment',
-                value: formatCurrency(investment.amountInvestedKobo),
-              },
-              {
-                label: 'Shares Held',
-                value: Number(investment.sharesAllocated).toLocaleString(),
-              },
-              {
-                label: 'Share Price',
-                value: formatCurrency(pricePerShareKobo),
-              },
-              {
-                label: 'Cycle Maturity',
-                value: maturityDate
-                  ? new Date(maturityDate).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })
-                  : '-',
-              },
+            description={cycle.description}
+            status={cycle.status}
+            metrics={[
+              { label: "Total Invested", value: totalInvested },
+              { label: "Shares Sold", value: sharesPurchased },
+              { label: "Members", value: membersInvested },
             ]}
-            buttonText="View Details"
+            details={details}
+            buttonText="View Cycle Details"
             buttonVariant="outline"
-            onButtonClick={() => handleViewDetails(cycle.id)}
+            onButtonClick={() => router.push(`/user/cycles/${cycle.id}`)}
           />
         );
       })}

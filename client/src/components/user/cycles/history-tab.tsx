@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { formatCurrency } from '@/lib/utils';
 import {
   Table,
@@ -18,6 +19,7 @@ type SortField = 'cycleName' | 'amountInvestedKobo' | 'profitEarnedKobo' | 'tota
 type SortDirection = 'asc' | 'desc';
 
 export function HistoryTab() {
+  const router = useRouter();
   const [sortField, setSortField] = useState<SortField>('completedOn');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
@@ -186,11 +188,15 @@ export function HistoryTab() {
           </TableHeader>
           <TableBody>
             {sortedInvestments.map((investment) => (
-              <TableRow key={investment.cycleId} className="hover:bg-muted/50">
+              <TableRow
+                key={investment.cycleId}
+                onClick={() => router.push(`/user/cycles/${investment.cycleId}`)}
+                className="cursor-pointer hover:bg-muted/50"
+              >
                 <TableCell className="font-medium text-foreground">{investment.cycleName}</TableCell>
-                <TableCell className="font-semibold">{formatCurrency(investment.amountInvestedKobo)}</TableCell>
-                <TableCell className="font-semibold text-primary">+{formatCurrency(investment.profitEarnedKobo)}</TableCell>
-                <TableCell className="font-semibold text-primary">{formatCurrency(investment.totalReturnKobo)}</TableCell>
+                <TableCell className="font-mono font-semibold">{formatCurrency(investment.amountInvestedKobo)}</TableCell>
+                <TableCell className="font-mono font-semibold text-primary">+{formatCurrency(investment.profitEarnedKobo)}</TableCell>
+                <TableCell className="font-mono font-semibold text-primary">{formatCurrency(investment.totalReturnKobo)}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {investment.completedOn.toLocaleDateString('en-NG', {
                     year: 'numeric',

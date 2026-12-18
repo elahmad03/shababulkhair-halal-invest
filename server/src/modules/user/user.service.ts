@@ -37,7 +37,19 @@ class UserService {
     }
 
     if (role) {
-      whereCondition.role = role as UserRole;
+      const validRoles = new Set<string>(Object.values(UserRole));
+      const requestedRoles = role
+        .split(",")
+        .map((r) => r.trim().toUpperCase())
+        .filter((r): r is UserRole => validRoles.has(r));
+
+      if (requestedRoles.length === 1) {
+        whereCondition.role = requestedRoles[0];
+      } else if (requestedRoles.length > 1) {
+        whereCondition.role = { in: requestedRoles };
+      } else {
+        whereCondition.role = { in: [] };
+      }
     }
 
     if (status) {

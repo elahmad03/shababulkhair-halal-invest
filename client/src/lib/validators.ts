@@ -169,8 +169,8 @@ export const NotificationSchema = z.object({
  * Validates user-specific settings.
  */
 export const UserPreferencesSchema = z.object({
-  id: z.number().int().positive(),
-  userId: z.number().int().positive(),
+  id: z.string().uuid().optional(),
+  userId: z.string().uuid().optional(),
   autoReinvest: z.boolean().default(false),
 });
 

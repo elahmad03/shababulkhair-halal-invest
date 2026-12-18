@@ -1,13 +1,5 @@
-import HeaderBox from '@/components/common/HeaderBox'
-import { InvestmentCyclesPage } from '@/components/user/cycles/cycles-page'
+import { InvestmentCyclesPage } from "@/components/user/cycles/cycles-page";
 
-function page() {
-  return (
-    <div> 
-      <HeaderBox title='cycle page' subtext='this is cycle page view '/>
-      <InvestmentCyclesPage/>
-    </div>
-  )
+export default function UserCyclesPage() {
+  return <InvestmentCyclesPage />;
 }
-
-export default page

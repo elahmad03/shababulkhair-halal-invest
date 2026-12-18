@@ -72,11 +72,12 @@ export function WithdrawalsTable({
             Approved
           </Badge>
         );
-      case 'PROCESSED':
+      case 'TRANSFERRED':
+      case 'COMPLETED':
         return (
           <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
             <DollarSign className="h-3 w-3 mr-1" />
-            Processed
+            {status === 'COMPLETED' ? 'Completed' : 'Transferred'}
           </Badge>
         );
       case 'REJECTED':
@@ -138,7 +139,7 @@ export function WithdrawalsTable({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-bold text-emerald-600">
-                    {formatCurrency(parseInt(withdrawal.amountKobo) / 100)}
+                    {formatCurrency(withdrawal.amountKobo)}
                   </span>
                   <Button
                     size="sm"
@@ -180,14 +181,14 @@ export function WithdrawalsTable({
                   </TableCell>
                   <TableCell>
                     <span className="font-bold text-emerald-600">
-                      {formatCurrency(parseInt(withdrawal.amountKobo) / 100)}
+                      {formatCurrency(withdrawal.amountKobo)}
                     </span>
                   </TableCell>
                   <TableCell>
                     <div>
                       <p className="font-medium">{withdrawal.bankName}</p>
                       <p className="text-sm text-gray-500">
-                        {withdrawal.accountNumber.slice(-4).padStart(10, '•')}
+                        {withdrawal.accountNumber?.slice(-4).padStart(10, '•') ?? '—'}
                       </p>
                     </div>
                   </TableCell>

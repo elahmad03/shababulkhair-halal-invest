@@ -25,6 +25,21 @@ export function toKoboBigInt(val: unknown): bigint {
   return 0n;
 }
 
+function maskContactFallback(email?: string | null, phoneNumber?: string | null): string {
+  if (email && email.trim()) {
+    const [local, domain] = email.trim().split("@");
+    if (!domain) return "***";
+    if (local.length >= 4) return `${local.slice(0, 2)}***${local.slice(-2)}@${domain}`;
+    if (local.length >= 2) return `${local[0]}***${local.slice(-1)}@${domain}`;
+    return `***@${domain}`;
+  }
+  if (phoneNumber && phoneNumber.trim()) {
+    const trimmed = phoneNumber.trim();
+    return trimmed.length >= 6 ? `${trimmed.slice(0, 3)}***${trimmed.slice(-3)}` : "***";
+  }
+  return "—";
+}
+
 export const mapCycleDetailsToUI = (data: any): CycleDetails => {
   if (!data) {
     return {
@@ -70,6 +85,8 @@ export const mapCycleDetailsToUI = (data: any): CycleDetails => {
     return {
       id: inv.id,
       memberName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || "Unknown",
+      contact: user.contact || maskContactFallback(user.email, user.phoneNumber),
+      role: user.role || "MEMBER",
       shares: Number(sharesAllocated),
       amountInvested: totalInvested, // Preserved integer Kobo BigInt
       sharePercentage,

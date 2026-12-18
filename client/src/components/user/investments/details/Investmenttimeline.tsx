@@ -1,75 +1,69 @@
-import { CheckCircle, Circle } from "lucide-react"
-import { format } from "date-fns"
-import { cn } from "@/lib/utils"
+import { CheckCircle2, Circle, TrendingUp } from "lucide-react";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 
-interface TimelineEvent {
-  label: string
-  date: Date | null
-  completed: boolean
-  icon?: "check" | "money"
+export interface TimelineEvent {
+  label: string;
+  date: Date | null;
+  completed: boolean;
+  icon?: "check" | "money";
 }
 
 interface InvestmentTimelineProps {
-  events: TimelineEvent[]
+  events: TimelineEvent[];
 }
 
 const InvestmentTimeline = ({ events }: InvestmentTimelineProps) => {
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {events.map((event, index) => (
         <div key={index} className="flex gap-4">
-          {/* Timeline Line */}
           <div className="flex flex-col items-center">
             <div
               className={cn(
-                "h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
                 event.completed
-                  ? "bg-emerald-500 text-white"
-                  : "bg-gray-200 dark:bg-gray-700 text-gray-400"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-muted text-muted-foreground"
               )}
             >
               {event.icon === "money" ? (
-                <span className="text-xl">💰</span>
+                <TrendingUp className="h-4 w-4" />
               ) : event.completed ? (
-                <CheckCircle className="h-5 w-5" />
+                <CheckCircle2 className="h-4 w-4" />
               ) : (
-                <Circle className="h-5 w-5" />
+                <Circle className="h-4 w-4" />
               )}
             </div>
             {index < events.length - 1 && (
               <div
                 className={cn(
-                  "w-0.5 flex-1 min-h-[40px]",
-                  event.completed
-                    ? "bg-emerald-500"
-                    : "bg-gray-200 dark:bg-gray-700"
+                  "my-1 w-0.5 flex-1 min-h-[32px]",
+                  event.completed ? "bg-primary" : "bg-border"
                 )}
               />
             )}
           </div>
 
-          {/* Event Details */}
-          <div className="flex-1 pb-8">
+          <div className="flex-1 pb-6">
             <h4
               className={cn(
-                "font-semibold mb-1",
-                event.completed
-                  ? "text-foreground"
-                  : "text-muted-foreground"
+                "text-sm font-semibold",
+                event.completed ? "text-foreground" : "text-muted-foreground"
               )}
             >
               {event.label}
             </h4>
-            {event.date && (
-              <p className="text-sm text-muted-foreground">
-                {format(event.date, "MMMM dd, yyyy 'at' h:mm a")}
-              </p>
-            )}
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {event.date
+                ? format(event.date, "MMM dd, yyyy 'at' h:mm a")
+                : "Pending"}
+            </p>
           </div>
         </div>
       ))}
     </div>
-  )
-}
+  );
+};
 
-export default InvestmentTimeline
+export default InvestmentTimeline;

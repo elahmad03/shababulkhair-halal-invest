@@ -3,11 +3,14 @@ import {
   TransactionType, 
   DisbursementType,
   DisbursementStatus,
-  CycleStatus
+  CycleStatus,
+  KycStatus
 } from "@prisma/client";
 import crypto from "crypto";
 import { prisma } from "../../config/prisma";
 import { env } from "../../config";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../utils/errors";
+import type { WithdrawInput } from "./wallet.validation";
 
 const PAYSTACK_SECRET_KEY = env.PAYSTACK_SECRET_KEY || "";
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
@@ -50,13 +53,13 @@ async function paystackInitialize(
 
   if (!res.ok) {
     const errorBody = await res.text();
-    throw new Error(`Paystack initialize failed [${res.status}]: ${errorBody}`);
+    throw new AppError(`Paystack initialize failed [${res.status}]: ${errorBody}`, 502);
   }
 
   const json = (await res.json()) as PaystackInitializeResponse;
 
   if (!json.status) {
-    throw new Error(`Paystack error: ${json.message}`);
+    throw new AppError(`Paystack error: ${json.message}`, 502);
   }
 
   return json.data;
@@ -71,17 +74,47 @@ export default class WalletService {
   // WALLET RETRIEVAL
   // ==========================================
 
+  private static async getLockedBreakdown(userId: string) {
+    const [cycleAgg, withdrawalAgg] = await Promise.all([
+      prisma.shareholderInvestment.aggregate({
+        where: {
+          userId,
+          cycle: {
+            status: { not: CycleStatus.COMPLETED },
+          },
+        },
+        _sum: { amountInvestedKobo: true },
+      }),
+      prisma.disbursementRequest.aggregate({
+        where: {
+          userId,
+          status: DisbursementStatus.PENDING,
+        },
+        _sum: { amountKobo: true },
+      }),
+    ]);
+
+    return {
+      activeCycleLockedKobo: (cycleAgg._sum.amountInvestedKobo ?? 0n).toString(),
+      pendingWithdrawalKobo: (withdrawalAgg._sum.amountKobo ?? 0n).toString(),
+    };
+  }
+
   static async getWallet(userId: string) {
-    const wallet = await prisma.wallet.upsert({
-      where: { userId },
-      create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
-      update: {},
-    });
+    const [wallet, breakdown] = await Promise.all([
+      prisma.wallet.upsert({
+        where: { userId },
+        create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
+        update: {},
+      }),
+      this.getLockedBreakdown(userId),
+    ]);
 
     return {
       balanceKobo: wallet.balanceKobo.toString(),
       lockedBalanceKobo: wallet.lockedBalanceKobo.toString(),
       totalKobo: (wallet.balanceKobo + wallet.lockedBalanceKobo).toString(),
+      ...breakdown,
     };
   }
 
@@ -90,28 +123,31 @@ export default class WalletService {
   // ==========================================
 
   static async getWalletSummary(userId: string) {
-    const wallet = await prisma.wallet.upsert({
-      where: { userId },
-      create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
-      update: {},
-    });
-
-    const recentTransactions = await prisma.transaction.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: {
-        id: true,
-        transactionType: true,
-        amountKobo: true,
-        transactionStatus: true,
-        createdAt: true,
-      },
-    });
+    const [wallet, breakdown, recentTransactions] = await Promise.all([
+      prisma.wallet.upsert({
+        where: { userId },
+        create: { userId, balanceKobo: 0n, lockedBalanceKobo: 0n },
+        update: {},
+      }),
+      this.getLockedBreakdown(userId),
+      prisma.transaction.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          transactionType: true,
+          amountKobo: true,
+          transactionStatus: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
     return {
       balanceKobo: wallet.balanceKobo.toString(),
       lockedBalanceKobo: wallet.lockedBalanceKobo.toString(),
+      ...breakdown,
       recentTransactions: recentTransactions.map((tx) => ({
         ...tx,
         amountKobo: tx.amountKobo.toString(),
@@ -124,6 +160,14 @@ export default class WalletService {
   // ==========================================
 
   static async initializeDeposit(userId: string, amountNaira: number, userEmail: string) {
+    const verifiedKyc = await prisma.kycProfile.findFirst({
+      where: { userId, isActive: true, kycStatus: KycStatus.VERIFIED },
+      select: { id: true },
+    });
+    if (!verifiedKyc) {
+      throw new ForbiddenError("KYC verification is required before funding your wallet.");
+    }
+
     const amountKobo = BigInt(Math.round(amountNaira * 100));
     const transactionRef = crypto.randomUUID();
 
@@ -151,13 +195,19 @@ export default class WalletService {
   }
 
   static async processPaymentWebhook(signature: string, rawBody: Buffer) {
+    if (!signature) {
+      throw new BadRequestError("Missing webhook signature");
+    }
+
     const hash = crypto
       .createHmac("sha512", PAYSTACK_SECRET_KEY)
       .update(rawBody)
       .digest("hex");
 
-    if (hash !== signature) {
-      throw new Error("Invalid webhook signature");
+    const sigBuf = Buffer.from(signature, "utf8");
+    const hashBuf = Buffer.from(hash, "utf8");
+    if (sigBuf.length !== hashBuf.length || !crypto.timingSafeEqual(sigBuf, hashBuf)) {
+      throw new BadRequestError("Invalid webhook signature");
     }
 
     const payload = JSON.parse(rawBody.toString("utf8"));
@@ -173,6 +223,36 @@ export default class WalletService {
     if (status !== "success") return;
 
     await prisma.$transaction(async (tx) => {
+      const transaction = await tx.transaction.findUnique({
+        where: { transactionRef: reference },
+      });
+
+      if (!transaction || transaction.transactionStatus !== TransactionStatus.PENDING) {
+        return;
+      }
+
+      if (
+        typeof reportedAmountKobo !== "number" ||
+        !Number.isInteger(reportedAmountKobo) ||
+        BigInt(reportedAmountKobo) !== transaction.amountKobo
+      ) {
+        console.error(
+          `Paystack webhook amount mismatch for ref=${reference}: ` +
+            `expected=${transaction.amountKobo.toString()} reported=${reportedAmountKobo}`
+        );
+        await tx.transaction.updateMany({
+          where: {
+            transactionRef: reference,
+            transactionStatus: TransactionStatus.PENDING,
+          },
+          data: {
+            transactionStatus: TransactionStatus.FAILED,
+            narration: `Deposit failed: amount mismatch (expected ${transaction.amountKobo.toString()} kobo, got ${reportedAmountKobo})`,
+          },
+        });
+        return;
+      }
+
       const claimed = await tx.transaction.updateMany({
         where: {
           transactionRef: reference,
@@ -183,21 +263,6 @@ export default class WalletService {
 
       if (claimed.count === 0) {
         return;
-      }
-
-      const transaction = await tx.transaction.findUniqueOrThrow({
-        where: { transactionRef: reference },
-      });
-
-      if (
-        typeof reportedAmountKobo !== "number" ||
-        !Number.isInteger(reportedAmountKobo) ||
-        BigInt(reportedAmountKobo) !== transaction.amountKobo
-      ) {
-        console.warn(
-          `Paystack webhook amount mismatch for ref=${reference}: ` +
-            `expected=${transaction.amountKobo.toString()} reported=${reportedAmountKobo}`
-        );
       }
 
       await tx.wallet.upsert({
@@ -220,28 +285,64 @@ export default class WalletService {
 
   static async requestWithdrawal(
     userId: string,
-    data: {
-      amountKobo: number;
-      disbursementType: "WALLET_BALANCE" | "PROFIT_ONLY" | "FULL_DIVESTMENT";
-      bankAccountId: string;
-      relatedCycleId?: string | undefined| null;
-    }
+    data: WithdrawInput
   ) {
     const amountKobo = BigInt(data.amountKobo);
 
     return await prisma.$transaction(async (tx) => {
+      const verifiedKyc = await tx.kycProfile.findFirst({
+        where: { userId, isActive: true, kycStatus: KycStatus.VERIFIED },
+        select: { id: true },
+      });
+
+      if (!verifiedKyc) {
+        throw new ForbiddenError("KYC verification is required before requesting a withdrawal.");
+      }
+
       const wallet = await tx.wallet.findUnique({ where: { userId } });
 
       if (!wallet || wallet.balanceKobo === 0n) {
-        throw new Error("Nothing to withdraw");
+        throw new BadRequestError("Nothing to withdraw");
       }
 
       if (wallet.balanceKobo < amountKobo) {
-        throw new Error("Insufficient funds");
+        throw new BadRequestError("Insufficient funds");
       }
 
       if (wallet.balanceKobo - amountKobo < 0n) {
-        throw new Error("Wallet balance cannot go negative");
+        throw new BadRequestError("Wallet balance cannot go negative");
+      }
+
+      let resolvedBankAccountId: string;
+
+      if (data.bankAccountId) {
+        const existingBank = await tx.bankAccount.findFirst({
+          where: { id: data.bankAccountId, userId },
+        });
+        if (!existingBank) {
+          throw new NotFoundError("Bank account not found");
+        }
+        resolvedBankAccountId = existingBank.id;
+      } else {
+        const bankAccount = await tx.bankAccount.upsert({
+          where: {
+            userId_accountNumber: {
+              userId,
+              accountNumber: data.accountNumber!,
+            },
+          },
+          create: {
+            userId,
+            bankName: data.bankName!,
+            accountNumber: data.accountNumber!,
+            accountName: data.accountName!,
+          },
+          update: {
+            bankName: data.bankName!,
+            accountName: data.accountName!,
+          },
+        });
+        resolvedBankAccountId = bankAccount.id;
       }
 
       await tx.wallet.update({
@@ -257,7 +358,7 @@ export default class WalletService {
           userId,
           amountKobo,
           disbursementType: data.disbursementType as DisbursementType,
-          bankAccountId: data.bankAccountId,
+          bankAccountId: resolvedBankAccountId,
           relatedCycleId: data.relatedCycleId || null,
           status: DisbursementStatus.PENDING,
         },
@@ -267,6 +368,7 @@ export default class WalletService {
         requestId: request.id,
         status: request.status,
         amountKobo: request.amountKobo.toString(),
+        disbursementType: request.disbursementType,
       };
     });
   }
@@ -274,7 +376,7 @@ export default class WalletService {
   static async resolveWithdrawal(
     requestId: string,
     adminId: string,
-    status: "APPROVED" | "REJECTED",
+    status: "APPROVED" | "TRANSFERRED" | "COMPLETED" | "REJECTED",
     adminNotes?: string
   ) {
     return await prisma.$transaction(async (tx) => {
@@ -284,11 +386,44 @@ export default class WalletService {
       });
 
       if (!existingRequest) {
-        throw new Error("Withdrawal request not found");
+        throw new NotFoundError("Withdrawal request not found");
+      }
+
+      if (status === "TRANSFERRED" || status === "COMPLETED") {
+        const expectedCurrentStatus =
+          status === "TRANSFERRED"
+            ? DisbursementStatus.APPROVED
+            : { in: [DisbursementStatus.APPROVED, DisbursementStatus.TRANSFERRED] };
+
+        const dbStatus =
+          status === "TRANSFERRED"
+            ? DisbursementStatus.TRANSFERRED
+            : DisbursementStatus.COMPLETED;
+
+        const claimed = await tx.disbursementRequest.updateMany({
+          where: {
+            id: requestId,
+            status: expectedCurrentStatus,
+          },
+          data: {
+            status: dbStatus,
+            processedAt: new Date(),
+            ...(adminNotes ? { adminNote: adminNotes } : {}),
+          },
+        });
+
+        if (claimed.count === 0) {
+          throw new ConflictError("Invalid or already processed request");
+        }
+
+        return {
+          requestId: existingRequest.id,
+          status,
+        };
       }
 
       if (existingRequest.status !== DisbursementStatus.PENDING) {
-        throw new Error("Invalid or already processed request");
+        throw new ConflictError("Invalid or already processed request");
       }
 
       if (status === "APPROVED") {
@@ -303,7 +438,7 @@ export default class WalletService {
 
           if (relatedCycle) {
             if (relatedCycle.status !== CycleStatus.COMPLETED) {
-              throw new Error("Cannot approve full divestment request until related cycle is COMPLETED");
+              throw new BadRequestError("Cannot approve full divestment request until related cycle is COMPLETED");
             }
           } else {
             // Check if user has active/closing investments in any cycle
@@ -318,7 +453,7 @@ export default class WalletService {
             });
 
             if (activeInvestment && activeInvestment.cycle.status !== CycleStatus.COMPLETED) {
-              throw new Error("Cannot approve full divestment request until related cycle is COMPLETED");
+              throw new BadRequestError("Cannot approve full divestment request until related cycle is COMPLETED");
             }
           }
         }
@@ -338,11 +473,12 @@ export default class WalletService {
           approvedById: adminId,
           processedAt: new Date(),
           adminNote: adminNotes || null,
+          rejectionReason: status === "REJECTED" ? (adminNotes || null) : null,
         },
       });
 
       if (claimed.count === 0) {
-        throw new Error("Invalid or already processed request");
+        throw new ConflictError("Invalid or already processed request");
       }
 
       if (status === "APPROVED") {
@@ -435,7 +571,7 @@ export default class WalletService {
     });
 
     if (!transaction) {
-      throw new Error("Transaction not found");
+      throw new NotFoundError("Transaction not found");
     }
 
     return {
@@ -456,7 +592,7 @@ export default class WalletService {
   ) {
     return await prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error("User not found");
+      if (!user) throw new NotFoundError("User not found");
 
       const wallet = await tx.wallet.upsert({
         where: { userId },
@@ -468,7 +604,7 @@ export default class WalletService {
 
       if (amountKobo < 0) {
         if (wallet.balanceKobo + bigAmount < 0n) {
-          throw new Error("Insufficient balance for debit");
+          throw new BadRequestError("Insufficient balance for debit");
         }
       }
 
@@ -499,11 +635,13 @@ export default class WalletService {
 
   static async listWithdrawals(status?: string, page: number = 1, limit: number = 20) {
     const where: any = {};
-    if (status) {
+    if (status === "PROCESSED") {
+      where.status = { in: [DisbursementStatus.TRANSFERRED, DisbursementStatus.COMPLETED] };
+    } else if (status) {
       where.status = status as DisbursementStatus;
     }
 
-    const [requests, total] = await Promise.all([
+    const [requests, total, groupedCounts] = await Promise.all([
       prisma.disbursementRequest.findMany({
         where,
         include: {
@@ -515,7 +653,23 @@ export default class WalletService {
         take: limit,
       }),
       prisma.disbursementRequest.count({ where }),
+      prisma.disbursementRequest.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+      }),
     ]);
+
+    const counts: Record<DisbursementStatus, number> = {
+      PENDING: 0,
+      APPROVED: 0,
+      TRANSFERRED: 0,
+      COMPLETED: 0,
+      REJECTED: 0,
+    };
+
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+    }
 
     return {
       data: requests.map((r: any) => ({
@@ -537,6 +691,7 @@ export default class WalletService {
         requestedAt: r.requestedAt.toISOString(),
         processedAt: r.processedAt?.toISOString(),
       })),
+      counts,
       pagination: {
         total,
         page,

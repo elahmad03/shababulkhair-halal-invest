@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InvestorsTable } from "./InvestorsTable";
 import { Investor } from "@/lib/types/cycle";
+import { formatCurrency } from "@/lib/utils";
 
 interface InvestorsTabProps {
   investors: Investor[];
@@ -32,18 +33,22 @@ export function InvestorsTab({ investors }: InvestorsTabProps) {
     if (investors.length === 0) return;
     const headers = [
       "Member Name",
+      "Contact",
+      "Role",
       "Shares",
-      "Amount Invested (NGN)",
+      "Amount Invested",
       "Share %",
-      "Profit Earned (NGN)",
+      "Profit Earned",
     ].map(sanitizeCsvCell);
 
     const rows = investors.map((inv) => [
       sanitizeCsvCell(inv.memberName),
+      sanitizeCsvCell(inv.contact || "—"),
+      sanitizeCsvCell(inv.role || "MEMBER"),
       sanitizeCsvCell(inv.shares),
-      sanitizeCsvCell((Number(inv.amountInvested) / 100).toFixed(2)),
-      sanitizeCsvCell(inv.sharePercentage.toFixed(2)),
-      sanitizeCsvCell(inv.profitEarned ? (Number(inv.profitEarned) / 100).toFixed(2) : "0.00"),
+      sanitizeCsvCell(formatCurrency(inv.amountInvested)),
+      sanitizeCsvCell(`${inv.sharePercentage.toFixed(2)}%`),
+      sanitizeCsvCell(formatCurrency(inv.profitEarned ?? 0n)),
     ]);
 
     const csvContent =

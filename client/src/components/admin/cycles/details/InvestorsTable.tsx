@@ -22,14 +22,52 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Investor } from "@/lib/types/cycle";
 import { formatCurrency } from "@/lib/utils";
+
+const roleBadgeConfig: Record<string, { label: string; className: string }> = {
+  ADMIN: {
+    label: "Admin",
+    className: "border-destructive/30 bg-destructive/10 text-destructive",
+  },
+  COMMITTEE: {
+    label: "Committee",
+    className: "border-primary/30 bg-primary/10 text-primary",
+  },
+  MEMBER: {
+    label: "Member",
+    className: "border-border bg-muted text-muted-foreground",
+  },
+};
 
 const columns: ColumnDef<Investor>[] = [
   {
     accessorKey: "memberName",
     header: "Member Name",
+  },
+  {
+    accessorKey: "contact",
+    header: "Contact",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs text-muted-foreground">
+        {row.original.contact || "—"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "role",
+    header: "Role",
+    cell: ({ row }) => {
+      const roleKey = (row.original.role || "MEMBER").toUpperCase();
+      const cfg = roleBadgeConfig[roleKey] ?? roleBadgeConfig.MEMBER;
+      return (
+        <Badge variant="outline" className={cfg.className}>
+          {cfg.label}
+        </Badge>
+      );
+    },
   },
   {
     accessorKey: "shares",
@@ -38,7 +76,7 @@ const columns: ColumnDef<Investor>[] = [
   {
     accessorKey: "amountInvested",
     header: "Amount Invested",
-    cell: ({ row }) => `${formatCurrency(row.original.amountInvested)}`,
+    cell: ({ row }) => formatCurrency(row.original.amountInvested),
   },
   {
     accessorKey: "sharePercentage",
@@ -49,16 +87,16 @@ const columns: ColumnDef<Investor>[] = [
     accessorKey: "profitEarned",
     header: "Profit Earned",
     cell: ({ row }) =>
-      row.original.profitEarned
-        ? `${formatCurrency(row.original.profitEarned)}`
+      row.original.profitEarned != null
+        ? formatCurrency(row.original.profitEarned)
         : "N/A",
   },
   {
     accessorKey: "amountWithProfit",
     header: "Amount with Profit",
     cell: ({ row }) =>
-      row.original.amountWithProfit
-        ? `${formatCurrency(row.original.amountWithProfit)}`
+      row.original.amountWithProfit != null
+        ? formatCurrency(row.original.amountWithProfit)
         : "N/A",
   },
 ];

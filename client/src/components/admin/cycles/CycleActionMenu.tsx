@@ -145,7 +145,7 @@ export function CycleActionsDropdown({ cycle }: CycleActionsDropdownProps) {
             <AlertDialogHeader>
               <AlertDialogTitle>Activate Investment Cycle?</AlertDialogTitle>
               <AlertDialogDescription>
-                This will close the share purchase window for "{cycle.name}" and stamp
+                This will close the share purchase window for &quot;{cycle.name}&quot; and stamp
                 the start date. No further share purchases will be allowed.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -188,7 +188,7 @@ export function CycleActionsDropdown({ cycle }: CycleActionsDropdownProps) {
             <AlertDialogHeader>
               <AlertDialogTitle>Move to Closing Window?</AlertDialogTitle>
               <AlertDialogDescription>
-                This will transition "{cycle.name}" to CLOSING status, notifying members to
+                This will transition &quot;{cycle.name}&quot; to CLOSING status, notifying members to
                 declare their withdrawal/disbursement preferences before profit distribution.
               </AlertDialogDescription>
             </AlertDialogHeader>

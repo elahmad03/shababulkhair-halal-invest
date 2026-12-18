@@ -54,6 +54,7 @@ export const baseQueryWithReauth: BaseQueryFn<
     if (PUBLIC_AUTH_PATHS.has(requestPath)) {
       if (requestPath === "/auth/refresh") {
         api.dispatch(clearCredentials());
+        api.dispatch(rootApi.util.resetApiState());
       }
       return result;
     }
@@ -85,6 +86,7 @@ export const baseQueryWithReauth: BaseQueryFn<
         } else {
           // Refresh failed — clear state, AuthGuard handles redirect
           api.dispatch(clearCredentials());
+          api.dispatch(rootApi.util.resetApiState());
         }
       } finally {
         release();
@@ -98,6 +100,7 @@ export const baseQueryWithReauth: BaseQueryFn<
       } else {
         // Refresh that was in flight also failed
         api.dispatch(clearCredentials());
+        api.dispatch(rootApi.util.resetApiState());
       }
     }
   }
@@ -134,7 +137,8 @@ export const rootApi = createApi({
     // Organizational Ledger
     "OrgLedger",
     "Dashboard",
-    "Withdrawals"
+    "Withdrawals",
+    "Emergency"
   ],
   endpoints: () => ({}),
 });

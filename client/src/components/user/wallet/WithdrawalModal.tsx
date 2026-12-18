@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { v4 as uuidv4 } from "uuid";
 import { useRequestWithdrawalMutation } from "@/store/modules/wallet/walletApi";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -39,13 +38,23 @@ export default function WithdrawModal({ open, onOpenChange, maxAmount }: Withdra
       });
     }
 
+    const trimmedBankName = bankName.trim();
+    const trimmedAccountNumber = accountNumber.trim();
+    const trimmedAccountName = accountName.trim();
+
+    if (!trimmedBankName || !trimmedAccountNumber || !trimmedAccountName) {
+      return toast.error("Missing Bank Details", {
+        description: "Please provide valid bank name, account number, and account name.",
+      });
+    }
+
     try {
       await requestWithdrawal({
         amountKobo: Math.round(numAmount * 100),
         disbursementType,
-        bankName,
-        accountNumber,
-        accountName,
+        bankName: trimmedBankName,
+        accountNumber: trimmedAccountNumber,
+        accountName: trimmedAccountName,
       }).unwrap();
 
       toast.success("Withdrawal Queued Successfully", {
