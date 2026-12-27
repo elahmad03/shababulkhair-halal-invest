@@ -10,6 +10,7 @@
 		"test-db": "tsx src/test-db.ts",
 		"test-mail": "tsx testMail.ts",
 		"test-smtp": "tsx src/test-smtp.ts",
+		"script:enable-autoinvest": "tsx src/scripts/enableAutoInvest.ts",
 		"type-check": "tsc --noEmit",
 		"test": "tsx --test \"tests/*.test.ts\"",
 		"email": "pnpm exec react-email dev"

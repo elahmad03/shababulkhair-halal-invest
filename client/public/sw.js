@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-globals */
 // Shababul Khair Halal Investment — Service Worker
 // Security invariant: Never cache API responses, auth tokens, or authenticated HTML pages.
 
