@@ -117,7 +117,7 @@ export const purchaseShares = catchAsync(async (req: AuthenticatedRequest, res: 
 
 export const listCycles = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const query = paginationQuerySchema.parse(req.query);
-  const result = await CycleService.listCycles(query.page, query.limit, query.status);
+  const result = await CycleService.listCycles(query.page, query.limit, query.status, query.search);
   res.status(200).json(successResponse(result, "Cycles retrieved"));
 });
 

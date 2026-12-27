@@ -135,6 +135,7 @@ export const paginationQuerySchema = z.object({
   status: z
     .enum(["PENDING", "OPEN_FOR_INVESTMENT", "ACTIVE", "CLOSING", "COMPLETED"])
     .optional(),
+  search: z.string().trim().optional(),
 });
 
 // ── Types ────────────────────────────────────────────────────────────────────

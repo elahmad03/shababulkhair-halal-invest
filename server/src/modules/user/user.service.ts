@@ -1,7 +1,7 @@
 import { prisma } from "../../config/prisma";
 import { BadRequestError, NotFoundError } from "../../utils/errors";
 import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
-import { UserRole, AccountStatus, KycStatus } from "@prisma/client";
+import { Prisma, UserRole, AccountStatus, KycStatus } from "@prisma/client";
 
 interface ListUsersFilters {
   page: number;
@@ -10,6 +10,9 @@ interface ListUsersFilters {
   role?: string;
   status?: string;
   kycStatus?: string;
+  isEmailVerified?: "true" | "false";
+  sortBy?: "createdAt" | "name" | "email";
+  sortOrder?: "asc" | "desc";
 }
 
 interface PaginationParams {
@@ -21,19 +24,37 @@ class UserService {
   // ── List all users with filters ───────────────────────────────────────────
 
   static async listUsers(filters: ListUsersFilters) {
-    const { page, limit, search, role, status, kycStatus } = filters;
+    const { page, limit, search, role, status, kycStatus, isEmailVerified, sortBy, sortOrder } = filters;
     const skip = (page - 1) * limit;
 
     // Build filter conditions
     const whereCondition: any = {};
 
     if (search) {
-      whereCondition.OR = [
-        { firstName: { contains: search, mode: "insensitive" } },
-        { lastName: { contains: search, mode: "insensitive" } },
-        { email: { contains: search, mode: "insensitive" } },
-        { phoneNumber: { contains: search, mode: "insensitive" } },
-      ];
+      const trimmedSearch = search.trim();
+      const terms = trimmedSearch.split(/\s+/).filter(Boolean);
+      if (terms.length > 1) {
+        whereCondition.OR = [
+          { email: { contains: trimmedSearch, mode: "insensitive" } },
+          { phoneNumber: { contains: trimmedSearch, mode: "insensitive" } },
+          {
+            AND: terms.map((term) => ({
+              OR: [
+                { firstName: { contains: term, mode: "insensitive" } },
+                { lastName: { contains: term, mode: "insensitive" } },
+              ],
+            })),
+          },
+        ];
+      } else if (terms.length === 1) {
+        const term = terms[0];
+        whereCondition.OR = [
+          { firstName: { contains: term, mode: "insensitive" } },
+          { lastName: { contains: term, mode: "insensitive" } },
+          { email: { contains: term, mode: "insensitive" } },
+          { phoneNumber: { contains: term, mode: "insensitive" } },
+        ];
+      }
     }
 
     if (role) {
@@ -53,16 +74,60 @@ class UserService {
     }
 
     if (status) {
-      whereCondition.status = status as AccountStatus;
+      const validStatuses = new Set<string>(Object.values(AccountStatus));
+      const normalizedStatus = status.trim().toUpperCase();
+      if (validStatuses.has(normalizedStatus)) {
+        whereCondition.status = normalizedStatus as AccountStatus;
+      } else {
+        whereCondition.status = { in: [] };
+      }
+    }
+
+    if (isEmailVerified === "true") {
+      whereCondition.isEmailVerified = true;
+    } else if (isEmailVerified === "false") {
+      whereCondition.isEmailVerified = false;
     }
 
     if (kycStatus) {
-      whereCondition.kycProfiles = {
-        some: {
-          kycStatus: kycStatus,
-        },
-      };
+      const validKycStatuses = new Set<string>(Object.values(KycStatus));
+      const normalizedKyc = kycStatus.trim().toUpperCase();
+      if (normalizedKyc === KycStatus.NOT_SUBMITTED) {
+        whereCondition.AND = [
+          ...(whereCondition.AND ?? []),
+          {
+            OR: [
+              { kycProfiles: { none: {} } },
+              {
+                kycProfiles: {
+                  some: {
+                    isActive: true,
+                    kycStatus: KycStatus.NOT_SUBMITTED,
+                  },
+                },
+              },
+            ],
+          },
+        ];
+      } else if (validKycStatuses.has(normalizedKyc)) {
+        whereCondition.kycProfiles = {
+          some: {
+            isActive: true,
+            kycStatus: normalizedKyc as KycStatus,
+          },
+        };
+      } else {
+        whereCondition.id = "__invalid_kyc_status__";
+      }
     }
+
+    const orderDir: Prisma.SortOrder = sortOrder === "asc" ? "asc" : "desc";
+    const orderBy: Prisma.UserOrderByWithRelationInput | Prisma.UserOrderByWithRelationInput[] =
+      sortBy === "name"
+        ? [{ firstName: orderDir }, { lastName: orderDir }]
+        : sortBy === "email"
+          ? { email: orderDir }
+          : { createdAt: orderDir };
 
     const [users, total] = await Promise.all([
       prisma.user.findMany({
@@ -81,42 +146,78 @@ class UserService {
             where: { isActive: true },
             select: {
               kycStatus: true,
+              avatarUrl: true,
               updatedAt: true,
             },
             take: 1,
             orderBy: { updatedAt: "desc" },
           },
+          wallet: {
+            select: {
+              balanceKobo: true,
+              lockedBalanceKobo: true,
+            },
+          },
           investments: {
             select: {
               id: true,
+              amountInvestedKobo: true,
+              profitEarnedKobo: true,
             },
           },
         },
         skip,
         take: limit,
-        orderBy: { createdAt: "desc" },
+        orderBy,
       }),
       prisma.user.count({ where: whereCondition }),
     ]);
 
     return {
-      data: users.map((user) => ({
-        id: user.id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        role: user.role,
-        status: user.status,
-        createdAt: user.createdAt,
-        isEmailVerified: user.isEmailVerified,
-        kyc: user.kycProfiles[0]
-          ? { status: user.kycProfiles[0].kycStatus, verificationDate: user.kycProfiles[0].updatedAt }
-          : undefined,
-        _count: {
-          investments: user.investments.length,
-        },
-      })),
+      data: users.map((user) => {
+        const totalInvestedKobo = user.investments.reduce(
+          (sum, inv) => sum + inv.amountInvestedKobo,
+          0n
+        );
+        const totalProfitEarnedKobo = user.investments.reduce(
+          (sum, inv) => sum + inv.profitEarnedKobo,
+          0n
+        );
+
+        const activeKyc = user.kycProfiles[0];
+        const signedAvatarUrl = signCloudinaryAssetUrl(activeKyc?.avatarUrl) ?? undefined;
+
+        return {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          phoneNumber: user.phoneNumber,
+          role: user.role,
+          status: user.status,
+          createdAt: user.createdAt,
+          isEmailVerified: user.isEmailVerified,
+          avatarUrl: signedAvatarUrl,
+          kyc: activeKyc
+            ? {
+                status: activeKyc.kycStatus,
+                verificationDate: activeKyc.updatedAt,
+                avatarUrl: signedAvatarUrl,
+              }
+            : undefined,
+          wallet: user.wallet
+            ? {
+                balanceKobo: user.wallet.balanceKobo,
+                lockedBalanceKobo: user.wallet.lockedBalanceKobo,
+              }
+            : undefined,
+          totalInvestedKobo,
+          totalProfitEarnedKobo,
+          _count: {
+            investments: user.investments.length,
+          },
+        };
+      }),
       pagination: {
         page,
         limit,
@@ -256,6 +357,7 @@ class UserService {
         ? {
             id: wallet.id,
             balance: Number(wallet.balanceKobo),
+            lockedBalance: Number(wallet.lockedBalanceKobo),
           }
         : undefined,
       _count: {
@@ -596,6 +698,7 @@ class UserService {
         status: inv.cycle.status,
       },
       amount: inv.amountInvestedKobo,
+      profitEarned: inv.profitEarnedKobo,
       sharesAcquired: inv.sharesAllocated,
       investmentDate: inv.createdAt,
       status: "ACTIVE",

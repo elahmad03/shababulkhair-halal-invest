@@ -27,6 +27,7 @@ import {
   Users,
   Layers,
   Wallet,
+  Briefcase,
 } from "lucide-react";
 import type { Cycle, MemberPosition } from "@/store/modules/cycle/cycle.types";
 
@@ -358,6 +359,45 @@ function CycleDetailsPageContent({
                       </div>
                     </div>
                   </div>
+                </CardContent>
+              </Card>
+
+              {/* Business Items Sold in This Cycle (No company names or allocation amounts) */}
+              <Card className="rounded-xl border-border bg-card">
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="h-5 w-5 text-primary" />
+                    <div>
+                      <CardTitle className="text-lg">Business Activities</CardTitle>
+                      <CardDescription>
+                        Products and commercial items traded in this investment cycle
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {cycle.businessVentures && cycle.businessVentures.length > 0 ? (
+                    <ul className="divide-y divide-border rounded-lg border border-border">
+                      {cycle.businessVentures.map((venture, index) => (
+                        <li
+                          key={venture.id}
+                          className="flex items-start gap-3 px-4 py-3 text-sm"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-semibold text-primary">
+                            {index + 1}
+                          </span>
+                          <span className="text-foreground leading-relaxed">
+                            {venture.businessDescription?.trim() ||
+                              "Vetted Shariah-compliant trading item"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                      No business items listed for this cycle yet.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
 

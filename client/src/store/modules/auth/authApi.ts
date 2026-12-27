@@ -91,6 +91,9 @@ export const authApi = rootApi.injectEndpoints({
         } finally {
           dispatch(clearCredentials());
           dispatch(rootApi.util.resetApiState());
+          if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+            navigator.serviceWorker.controller?.postMessage({ type: "CLEAR_CACHES" });
+          }
         }
       },
     }),

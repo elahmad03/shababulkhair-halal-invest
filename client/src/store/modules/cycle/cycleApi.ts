@@ -25,14 +25,18 @@ export const cycleApi = rootApi.injectEndpoints({
     // GET /cycles
     listCycles: build.query<
       ApiResponse<PaginatedCycles>,
-      { page?: number; limit?: number; status?: string } | void
+      { page?: number; limit?: number; status?: string; search?: string } | void
     >({
       query: (params) => {
         const page = params?.page ?? 1;
         const limit = params?.limit ?? 10;
-        let url = `/cycles?page=${page}&limit=${limit}`;
-        if (params?.status) url += `&status=${params.status}`;
-        return { url };
+        const searchParams = new URLSearchParams({
+          page: String(page),
+          limit: String(limit),
+        });
+        if (params?.status) searchParams.set("status", params.status);
+        if (params?.search) searchParams.set("search", params.search);
+        return { url: `/cycles?${searchParams.toString()}` };
       },
       providesTags: ["Cycles"],
     }),
@@ -144,6 +148,9 @@ export const cycleApi = rootApi.injectEndpoints({
       invalidatesTags: (_result, _error, arg) => [
         "Cycles",
         { type: "Cycles", id: arg.cycleId },
+        "Withdrawals",
+        "Wallet",
+        "Dashboard",
       ],
     }),
 
@@ -178,6 +185,9 @@ export const cycleApi = rootApi.injectEndpoints({
       invalidatesTags: (_result, _error, arg) => [
         "Cycles",
         { type: "Cycles", id: arg.cycleId },
+        "Withdrawals",
+        "Wallet",
+        "Dashboard",
       ],
     }),
 
@@ -215,7 +225,7 @@ export const cycleApi = rootApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["Cycles", "Wallet"],
+      invalidatesTags: ["Cycles", "Wallet", "Withdrawals", "Dashboard"],
     }),
   }),
   overrideExisting: process.env.NODE_ENV !== "production",

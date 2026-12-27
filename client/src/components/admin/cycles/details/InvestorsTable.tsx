@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { Search, X } from "lucide-react";
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -22,25 +23,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Investor } from "@/lib/types/cycle";
 import { formatCurrency } from "@/lib/utils";
-
-const roleBadgeConfig: Record<string, { label: string; className: string }> = {
-  ADMIN: {
-    label: "Admin",
-    className: "border-destructive/30 bg-destructive/10 text-destructive",
-  },
-  COMMITTEE: {
-    label: "Committee",
-    className: "border-primary/30 bg-primary/10 text-primary",
-  },
-  MEMBER: {
-    label: "Member",
-    className: "border-border bg-muted text-muted-foreground",
-  },
-};
 
 const columns: ColumnDef<Investor>[] = [
   {
@@ -57,47 +42,73 @@ const columns: ColumnDef<Investor>[] = [
     ),
   },
   {
-    accessorKey: "role",
-    header: "Role",
-    cell: ({ row }) => {
-      const roleKey = (row.original.role || "MEMBER").toUpperCase();
-      const cfg = roleBadgeConfig[roleKey] ?? roleBadgeConfig.MEMBER;
-      return (
-        <Badge variant="outline" className={cfg.className}>
-          {cfg.label}
-        </Badge>
-      );
-    },
-  },
-  {
     accessorKey: "shares",
     header: "Shares",
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums">
+        {row.original.shares.toLocaleString()}
+      </span>
+    ),
   },
   {
     accessorKey: "amountInvested",
     header: "Amount Invested",
-    cell: ({ row }) => formatCurrency(row.original.amountInvested),
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums">
+        {formatCurrency(row.original.amountInvested)}
+      </span>
+    ),
   },
   {
     accessorKey: "sharePercentage",
     header: "Share %",
-    cell: ({ row }) => `${row.original.sharePercentage.toFixed(2)}%`,
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums">
+        {row.original.sharePercentage.toFixed(2)}%
+      </span>
+    ),
   },
   {
     accessorKey: "profitEarned",
     header: "Profit Earned",
-    cell: ({ row }) =>
-      row.original.profitEarned != null
-        ? formatCurrency(row.original.profitEarned)
-        : "N/A",
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums">
+        {row.original.profitEarned != null
+          ? formatCurrency(row.original.profitEarned)
+          : "N/A"}
+      </span>
+    ),
   },
   {
     accessorKey: "amountWithProfit",
     header: "Amount with Profit",
-    cell: ({ row }) =>
-      row.original.amountWithProfit != null
-        ? formatCurrency(row.original.amountWithProfit)
-        : "N/A",
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums">
+        {row.original.amountWithProfit != null
+          ? formatCurrency(row.original.amountWithProfit)
+          : "N/A"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "withdraw",
+    header: "Withdraw",
+    cell: ({ row }) => (
+      <span className="font-mono tabular-nums text-muted-foreground">
+        {row.original.withdraw > 0n
+          ? formatCurrency(row.original.withdraw)
+          : "—"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "newCapital",
+    header: "New Capital",
+    cell: ({ row }) => (
+      <span className="font-mono font-medium tabular-nums text-foreground">
+        {formatCurrency(row.original.newCapital)}
+      </span>
+    ),
   },
 ];
 
@@ -110,6 +121,7 @@ export function InvestorsTable({ data }: InvestorsTableProps) {
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     []
   );
+  const [globalFilter, setGlobalFilter] = React.useState("");
 
   const table = useReactTable({
     data,
@@ -119,34 +131,77 @@ export function InvestorsTable({ data }: InvestorsTableProps) {
     onSortingChange: setSorting,
     getSortedRowModel: getSortedRowModel(),
     onColumnFiltersChange: setColumnFilters,
+    onGlobalFilterChange: setGlobalFilter,
+    globalFilterFn: (row, _columnId, filterValue) => {
+      const q = String(filterValue ?? "").trim().toLowerCase();
+      if (!q) return true;
+      return (
+        row.original.memberName.toLowerCase().includes(q) ||
+        (row.original.contact ?? "").toLowerCase().includes(q)
+      );
+    },
     getFilteredRowModel: getFilteredRowModel(),
     state: {
       sorting,
       columnFilters,
+      globalFilter,
     },
   });
 
+  const hasActiveFilters = globalFilter.trim() !== "";
+
   return (
     <div className="space-y-4">
-      <Input
-        placeholder="Search by member name..."
-        value={
-          (table.getColumn("memberName")?.getFilterValue() as string) ?? ""
-        }
-        onChange={(event) =>
-          table.getColumn("memberName")?.setFilterValue(event.target.value)
-        }
-        className="max-w-sm"
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search by member name or contact..."
+            value={globalFilter}
+            onChange={(event) => setGlobalFilter(event.target.value)}
+            className="rounded-lg pl-9 pr-8"
+            aria-label="Search cycle investors"
+          />
+          {globalFilter && (
+            <button
+              type="button"
+              aria-label="Clear investor search"
+              onClick={() => setGlobalFilter("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {hasActiveFilters && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setGlobalFilter("")}
+            className="w-fit rounded-lg text-muted-foreground hover:text-foreground"
+          >
+            <X className="mr-1 h-4 w-4" />
+            Clear
+          </Button>
+        )}
+      </div>
+
       <div className="rounded-md border">
-        <div className="overflow-x-auto w-full">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Cycle investors table"
+          className="w-full overflow-x-auto"
+        >
           <div className="min-w-full">
             <Table>
               <TableHeader>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <TableRow key={headerGroup.id}>
                     {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id}>
+                      <TableHead key={header.id} className="whitespace-nowrap">
                         {header.isPlaceholder
                           ? null
                           : flexRender(
@@ -163,7 +218,7 @@ export function InvestorsTable({ data }: InvestorsTableProps) {
                   table.getRowModel().rows.map((row) => (
                     <TableRow key={row.id}>
                       {row.getVisibleCells().map((cell) => (
-                        <TableCell key={cell.id}>
+                        <TableCell key={cell.id} className="whitespace-nowrap">
                           {flexRender(
                             cell.column.columnDef.cell,
                             cell.getContext()
@@ -187,23 +242,30 @@ export function InvestorsTable({ data }: InvestorsTableProps) {
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-end space-x-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.previousPage()}
-          disabled={!table.getCanPreviousPage()}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => table.nextPage()}
-          disabled={!table.getCanNextPage()}
-        >
-          Next
-        </Button>
+
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Page {table.getState().pagination.pageIndex + 1} of{" "}
+          {Math.max(1, table.getPageCount())}
+        </p>
+        <div className="flex items-center space-x-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+          >
+            Next
+          </Button>
+        </div>
       </div>
     </div>
   );

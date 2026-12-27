@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate, investmentTone, kycTone, money, titleCase, toneClass } from "../utils";
+import { formatCurrency } from "@/lib/utils";
+import { formatDate, investmentTone, kycTone, titleCase, toneClass } from "../utils";
 
 function formatFieldName(field: string): string {
   if (field.startsWith("kyc.")) {
@@ -21,11 +22,10 @@ function formatFieldName(field: string): string {
 
 export function UserFinancialsTabs({
   userId,
-  currency,
   user,
 }: {
   userId: string;
-  currency: string;
+  currency?: string;
   user?: UserDetail;
 }) {
   const [page, setPage] = useState(1);
@@ -72,14 +72,20 @@ export function UserFinancialsTabs({
                 </div>
                 <Badge className={toneClass(investmentTone(inv.status))}>{titleCase(inv.status)}</Badge>
               </CardHeader>
-              <CardContent className="grid grid-cols-3 gap-2 border-t pt-3 text-sm">
+              <CardContent className="grid grid-cols-2 gap-3 border-t pt-3 text-sm sm:grid-cols-4">
                 <div>
                   <p className="text-xs text-muted-foreground">Invested</p>
-                  <p className="font-mono">{money(inv.amount, currency)}</p>
+                  <p className="font-mono tabular-nums">{formatCurrency(inv.amount)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Profit Earned</p>
+                  <p className="font-mono tabular-nums">
+                    {inv.profitEarned != null ? formatCurrency(inv.profitEarned) : "—"}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Shares</p>
-                  <p className="font-mono">{inv.sharesAcquired}</p>
+                  <p className="font-mono tabular-nums">{inv.sharesAcquired.toLocaleString()}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Date</p>
@@ -114,7 +120,7 @@ export function UserFinancialsTabs({
                     </p>
                   </div>
                   <div className="flex flex-none flex-col items-end gap-1">
-                    <p className="font-mono text-sm tabular-nums">{money(tx.amount, tx.currency)}</p>
+                    <p className="font-mono text-sm tabular-nums">{formatCurrency(tx.amount)}</p>
                     <Badge className={toneClass(investmentTone(tx.status))}>{titleCase(tx.status)}</Badge>
                   </div>
                 </div>
@@ -170,7 +176,7 @@ export function UserFinancialsTabs({
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-semibold">v{v.version}</span>
                     {v.isActive ? (
-                      <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-600 bg-emerald-500/10">
+                      <Badge variant="outline" className="text-[10px] border-primary/30 text-primary bg-primary/10">
                         Active
                       </Badge>
                     ) : (

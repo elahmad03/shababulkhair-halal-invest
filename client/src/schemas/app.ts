@@ -173,6 +173,8 @@ export const UserPreferencesSchema = z.object({
   id: z.string().uuid().optional(),
   userId: z.string().uuid().optional(),
   autoReinvest: z.boolean().default(false),
+  autoWithdrawProfit: z.boolean().default(false),
+  autoWithdrawBankAccountId: z.string().uuid().nullable().optional(),
 });
 
 /**

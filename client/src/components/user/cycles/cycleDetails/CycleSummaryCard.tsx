@@ -45,6 +45,10 @@ const CycleSummaryCard = ({ cycle, hasPosition = false, className }: CycleSummar
   const totalInvested = formatCurrency(cycle.totalInvestedKobo ?? "0");
   const totalShares = Number(cycle.totalSharesAllocated ?? 0).toLocaleString();
   const membersInvested = Number(cycle._count?.investments ?? 0).toLocaleString();
+  const isDistributed = cycle.profitDistributionStatus === "COMPLETED";
+  const investorsPoolProfit = isDistributed
+    ? formatCurrency(cycle.investorProfitPoolKobo ?? "0")
+    : "Pending";
 
   return (
     <Card className={className ? `rounded-xl ${className}` : "rounded-xl"}>
@@ -138,7 +142,19 @@ const CycleSummaryCard = ({ cycle, hasPosition = false, className }: CycleSummar
             <div className="flex-1 flex justify-between gap-2">
               <span className="text-muted-foreground">Distribution</span>
               <span className="font-medium text-foreground text-right">
-                {cycle.profitDistributionStatus === "COMPLETED" ? "Completed" : "Pending"}
+                {isDistributed ? "Completed" : "Pending"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <TrendingUp className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+            <div className="flex-1 flex justify-between gap-2">
+              <span className="text-muted-foreground">
+                Profit Realized (Investors Pool)
+              </span>
+              <span className="font-mono font-semibold text-primary text-right">
+                {investorsPoolProfit}
               </span>
             </div>
           </div>

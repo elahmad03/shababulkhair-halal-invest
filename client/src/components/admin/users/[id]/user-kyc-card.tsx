@@ -1,12 +1,14 @@
 // components/admin/users/user-kyc-card.tsx
 "use client";
 
-import { CalendarDays, IdCard, MapPin, Pencil, Users } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, IdCard, MapPin, Pencil, Users, ZoomIn } from "lucide-react";
 import type { UserDetail } from "@/store/modules/user/userApi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EditUserDialog } from "../EditUserDialog";
+import { ImagePreviewDialog } from "../ImagePreviewDialog";
 import { formatDate, kycTone, resolveDocumentUrl, titleCase, toneClass } from "../utils";
 
 function Row({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value?: React.ReactNode }) {
@@ -21,7 +23,17 @@ function Row({ icon: Icon, label, value }: { icon: React.ElementType; label: str
   );
 }
 
-function DocumentThumb({ label, src }: { label: string; src?: string }) {
+function DocumentThumb({
+  label,
+  src,
+  ownerName,
+}: {
+  label: string;
+  src?: string;
+  ownerName: string;
+}) {
+  const [open, setOpen] = useState(false);
+
   if (!src) {
     return (
       <div className="flex aspect-[3/2] flex-col items-center justify-center gap-1 rounded-lg border border-dashed bg-muted/40 text-xs text-muted-foreground">
@@ -32,19 +44,30 @@ function DocumentThumb({ label, src }: { label: string; src?: string }) {
   }
 
   return (
-    <a
-      href={src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group flex flex-col gap-1.5"
-      aria-label={`Open ${label} in full size`}
-    >
-      <div className="aspect-[3/2] overflow-hidden rounded-lg border bg-muted">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={label} className="h-full w-full object-cover transition group-hover:opacity-90" />
-      </div>
-      <span className="text-xs text-muted-foreground group-hover:text-foreground">{label}</span>
-    </a>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group flex flex-col gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg"
+        aria-label={`Enlarge ${label}`}
+      >
+        <div className="relative aspect-[3/2] w-full overflow-hidden rounded-lg border bg-muted">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={label} className="h-full w-full object-cover transition group-hover:opacity-90" />
+          <span className="absolute inset-0 flex items-center justify-center bg-background/40 opacity-0 transition-opacity group-hover:opacity-100">
+            <ZoomIn className="h-5 w-5 text-foreground" />
+          </span>
+        </div>
+        <span className="text-xs text-muted-foreground group-hover:text-foreground">{label}</span>
+      </button>
+
+      <ImagePreviewDialog
+        open={open}
+        onOpenChange={setOpen}
+        src={src}
+        title={`${ownerName} — ${label}`}
+      />
+    </>
   );
 }
 
@@ -85,8 +108,8 @@ export function UserKycCard({ user }: { user: UserDetail }) {
         </div>
 
         <div className="grid grid-cols-2 gap-3 border-t pt-3">
-          <DocumentThumb label="ID front" src={idFrontSrc} />
-          <DocumentThumb label="ID back" src={idBackSrc} />
+          <DocumentThumb label="ID front" src={idFrontSrc} ownerName={`${user.firstName} ${user.lastName}`} />
+          <DocumentThumb label="ID back" src={idBackSrc} ownerName={`${user.firstName} ${user.lastName}`} />
         </div>
 
         <div className="divide-y border-t pt-1">

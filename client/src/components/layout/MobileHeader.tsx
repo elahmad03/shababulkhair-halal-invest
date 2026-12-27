@@ -14,8 +14,9 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarImage, AvatarFallback } from "@radix-ui/react-avatar";
-import { Menu, LogOut, User, Sun, Moon, ShieldCheck, Loader2, LayoutDashboard } from "lucide-react";
+import { Menu, LogOut, User, Sun, Moon, ShieldCheck, Loader2, LayoutDashboard, Download } from "lucide-react";
 import NotificationDropdown from "@/components/user/notifications/NotificalDropdown";
+import { usePwa } from "@/components/pwa/PwaProvider";
 
 // API & Store
 import { useLogoutMutation } from "@/store/modules/auth/authApi"
@@ -43,6 +44,7 @@ export default function Topbar() {
 
   const userRole = user?.role || authUser?.role;
   const isAdmin = userRole === "ADMIN";
+  const { canInstall, isInstalled, promptInstall } = usePwa();
 
   useEffect(() => {
     setMounted(true);
@@ -183,6 +185,19 @@ export default function Topbar() {
               <User className="w-4 h-4 text-gray-500" />
               Profile Settings
             </DropdownMenuItem>
+
+            {canInstall && !isInstalled && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setDropdownOpen(false);
+                  void promptInstall();
+                }}
+                className="flex gap-2 items-center px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg cursor-pointer transition-colors focus:bg-gray-100 dark:focus:bg-gray-800"
+              >
+                <Download className="w-4 h-4 text-primary" />
+                Install App
+              </DropdownMenuItem>
+            )}
 
             <DropdownMenuItem
               onClick={(e) => {

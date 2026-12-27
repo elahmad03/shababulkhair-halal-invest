@@ -253,6 +253,7 @@ export interface UserPreference {
   id: number;
   userId: number;
   autoReinvest: boolean;
+  autoWithdrawProfit: boolean;
 }
 
 export interface DeceasedUserClaim {

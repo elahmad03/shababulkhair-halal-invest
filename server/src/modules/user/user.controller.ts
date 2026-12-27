@@ -3,23 +3,17 @@ import { catchAsync } from "../../utils/catchAsync";
 import { successResponse, errorResponse } from "../../utils/response";
 import { AuthenticatedRequest } from "../../common/middleware/auth.middleware";
 import UserService from "./user.service";
-import { updateUserStatusSchema, editUserSchema } from "./user.validators";
+import { updateUserStatusSchema, editUserSchema, listUsersQuerySchema } from "./user.validators";
 
 // ── List all users ────────────────────────────────────────────────────────────
 
 export const listUsers = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
-  const { page = 1, limit = 10, search = "", role = "", status = "", kycStatus = "" } = req.query;
-  
-  const filters = {
-    page: parseInt(page as string) || 1,
-    limit: parseInt(limit as string) || 10,
-    search: (search as string) || undefined,
-    role: (role as string) || undefined,
-    status: (status as string) || undefined,
-    kycStatus: (kycStatus as string) || undefined,
-  };
+  const parsed = listUsersQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json(errorResponse("Invalid query parameters", parsed.error.flatten()));
+  }
 
-  const result = await UserService.listUsers(filters);
+  const result = await UserService.listUsers(parsed.data);
   res.status(200).json(successResponse(result, "Users fetched successfully"));
 });
 
