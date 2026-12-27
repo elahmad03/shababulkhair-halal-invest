@@ -1,7 +1,9 @@
 // app/user/profile/page.tsx
 "use client";
 
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   BadgeCheck,
   CalendarDays,
@@ -18,12 +20,19 @@ import {
   useGetMeQuery,
   useGetMyPreferencesQuery,
   useUpdateMyPreferencesMutation,
+  useGetMyBankAccountsQuery,
+  useAddBankAccountMutation,
+  useSetDefaultBankAccountMutation,
+  useDeleteBankAccountMutation,
+  type CreateBankAccountInput,
 } from "@/store/modules/user/userApi";
 import { useGetMyKycQuery } from "@/store/modules/kyc/kycApi";
 import { useGetMyWalletQuery } from "@/store/modules/wallet/walletApi";
 import { useGetMemberInvestmentHistoryQuery } from "@/store/modules/cycle/cycleApi";
 import { useGetMemberLedgerQuery } from "@/store/modules/ledger/ledgerApi";
 import { PreferencesSettingsCard } from "@/components/user/profile/PreferencesSettingsCard";
+import { BankAccountsSettingsCard } from "@/components/user/profile/BankAccountsSettingsCard";
+import { AddBankAccountDialog } from "@/components/user/profile/AddBankAccountDialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -152,7 +161,39 @@ function DocumentThumb({ label, src }: { label: string; src?: string | null }) {
 
 // ---- page -----------------------------------------------------------------
 
-export default function ProfilePage() {
+const VALID_TABS = new Set(["overview", "wallet", "investments", "settings"]);
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (
+    err &&
+    typeof err === "object" &&
+    "data" in err &&
+    err.data &&
+    typeof err.data === "object" &&
+    "message" in err.data
+  ) {
+    return String((err.data as { message: unknown }).message);
+  }
+  return fallback;
+}
+
+function ProfilePageContent() {
+  const searchParams = useSearchParams();
+  const initialTabParam = searchParams.get("tab") ?? "overview";
+  const [activeTab, setActiveTab] = useState(
+    VALID_TABS.has(initialTabParam) ? initialTabParam : "overview"
+  );
+  const [bankDialogOpen, setBankDialogOpen] = useState(false);
+  const [pendingEnableAutoWithdraw, setPendingEnableAutoWithdraw] = useState(false);
+  const [busyBankId, setBusyBankId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam && VALID_TABS.has(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
+
   const { data: user, isLoading, isError } = useGetMeQuery();
 
   const { data: kycResponse } = useGetMyKycQuery(undefined, { skip: !user });
@@ -167,8 +208,16 @@ export default function ProfilePage() {
     isError: preferencesError,
     refetch: refetchPreferences,
   } = useGetMyPreferencesQuery(undefined, { skip: !user });
+  const {
+    data: bankAccounts = [],
+    isLoading: bankAccountsLoading,
+  } = useGetMyBankAccountsQuery(undefined, { skip: !user });
   const [updatePreferences, { isLoading: isUpdatingPreferences }] =
     useUpdateMyPreferencesMutation();
+  const [addBankAccount, { isLoading: isAddingBank }] =
+    useAddBankAccountMutation();
+  const [setDefaultBankAccount] = useSetDefaultBankAccountMutation();
+  const [deleteBankAccount] = useDeleteBankAccountMutation();
 
   if (isLoading) {
     return (
@@ -230,16 +279,112 @@ export default function ProfilePage() {
           : "Auto-invest disabled — funds will remain in your wallet after each cycle."
       );
     } catch (err: unknown) {
-      const message =
-        err &&
-        typeof err === "object" &&
-        "data" in err &&
-        err.data &&
-        typeof err.data === "object" &&
-        "message" in err.data
-          ? String((err.data as { message: unknown }).message)
-          : "Could not update preference. Please try again.";
-      toast.error("Update failed", { description: message });
+      toast.error("Update failed", {
+        description: getErrorMessage(
+          err,
+          "Could not update preference. Please try again."
+        ),
+      });
+    }
+  };
+
+  const handleToggleAutoWithdrawProfit = async (nextValue: boolean) => {
+    if (nextValue && bankAccounts.length === 0) {
+      setPendingEnableAutoWithdraw(true);
+      setBankDialogOpen(true);
+      return;
+    }
+
+    try {
+      await updatePreferences({
+        autoWithdrawProfit: nextValue,
+        ...(nextValue && !preferences?.autoWithdrawBankAccountId && bankAccounts[0]
+          ? {
+              autoWithdrawBankAccountId:
+                bankAccounts.find((b) => b.isDefault)?.id ?? bankAccounts[0].id,
+            }
+          : {}),
+      }).unwrap();
+      toast.success(
+        nextValue
+          ? "Auto-withdraw profit enabled — cycle profits will be submitted for admin approval."
+          : "Auto-withdraw profit disabled — cycle profits will stay in your wallet."
+      );
+    } catch (err: unknown) {
+      toast.error("Update failed", {
+        description: getErrorMessage(
+          err,
+          "Could not update auto-withdraw setting. Please try again."
+        ),
+      });
+    }
+  };
+
+  const handleSelectAutoWithdrawBank = async (bankAccountId: string) => {
+    try {
+      await updatePreferences({ autoWithdrawBankAccountId: bankAccountId }).unwrap();
+      toast.success("Auto-withdraw bank account updated");
+    } catch (err: unknown) {
+      toast.error("Update failed", {
+        description: getErrorMessage(
+          err,
+          "Could not update destination bank account."
+        ),
+      });
+    }
+  };
+
+  const handleAddBankAccount = async (input: CreateBankAccountInput): Promise<boolean> => {
+    try {
+      const saved = await addBankAccount(input).unwrap();
+      if (pendingEnableAutoWithdraw) {
+        await updatePreferences({
+          autoWithdrawProfit: true,
+          autoWithdrawBankAccountId: saved.id,
+        }).unwrap();
+        toast.success("Bank account saved & auto-withdraw enabled");
+      } else {
+        toast.success("Bank account saved");
+      }
+      setPendingEnableAutoWithdraw(false);
+      setBankDialogOpen(false);
+      return true;
+    } catch (err: unknown) {
+      toast.error("Failed to save bank account", {
+        description: getErrorMessage(
+          err,
+          "Could not save bank account. Please check the details."
+        ),
+      });
+      return false;
+    }
+  };
+
+  const handleSetDefaultBank = async (id: string) => {
+    setBusyBankId(id);
+    try {
+      await setDefaultBankAccount(id).unwrap();
+      toast.success("Default bank account updated");
+    } catch (err: unknown) {
+      toast.error("Failed to update default", {
+        description: getErrorMessage(err, "Could not set default bank account."),
+      });
+    } finally {
+      setBusyBankId(null);
+    }
+  };
+
+  const handleDeleteBank = async (id: string) => {
+    setBusyBankId(id);
+    try {
+      await deleteBankAccount(id).unwrap();
+      toast.success("Bank account removed");
+    } catch (err: unknown) {
+      toast.error("Cannot remove bank account", {
+        description: getErrorMessage(err, "Could not delete bank account."),
+      });
+    } finally {
+      setBusyBankId(null);
     }
   };
 
@@ -295,7 +440,7 @@ export default function ProfilePage() {
 
       {/* ---- Sections ---- */}
       <div className="mt-6 px-4">
-        <Tabs defaultValue="overview">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="wallet">Wallet</TabsTrigger>
@@ -489,15 +634,68 @@ export default function ProfilePage() {
           <TabsContent value="settings" className="flex flex-col gap-4">
             <PreferencesSettingsCard
               autoReinvest={preferences?.autoReinvest ?? false}
-              isLoading={preferencesLoading}
+              autoWithdrawProfit={preferences?.autoWithdrawProfit ?? false}
+              autoWithdrawBankAccountId={preferences?.autoWithdrawBankAccountId ?? null}
+              bankAccounts={bankAccounts}
+              isKycVerified={isVerified}
+              isLoading={preferencesLoading || bankAccountsLoading}
               isError={preferencesError}
-              isSaving={isUpdatingPreferences}
-              onToggle={handleToggleAutoReinvest}
+              isSaving={isUpdatingPreferences || isAddingBank}
+              onToggleAutoReinvest={handleToggleAutoReinvest}
+              onToggleAutoWithdrawProfit={handleToggleAutoWithdrawProfit}
+              onSelectAutoWithdrawBank={handleSelectAutoWithdrawBank}
+              onOpenAddBank={() => {
+                setPendingEnableAutoWithdraw(false);
+                setBankDialogOpen(true);
+              }}
               onRetry={() => refetchPreferences()}
+            />
+
+            <BankAccountsSettingsCard
+              bankAccounts={bankAccounts}
+              autoWithdrawBankAccountId={preferences?.autoWithdrawBankAccountId ?? null}
+              autoWithdrawProfit={preferences?.autoWithdrawProfit ?? false}
+              isLoading={bankAccountsLoading}
+              busyAccountId={busyBankId}
+              onAddBank={() => {
+                setPendingEnableAutoWithdraw(false);
+                setBankDialogOpen(true);
+              }}
+              onSetDefault={handleSetDefaultBank}
+              onDelete={handleDeleteBank}
             />
           </TabsContent>
         </Tabs>
       </div>
+
+      <AddBankAccountDialog
+        open={bankDialogOpen}
+        onOpenChange={(open) => {
+          setBankDialogOpen(open);
+          if (!open) setPendingEnableAutoWithdraw(false);
+        }}
+        isSaving={isAddingBank || isUpdatingPreferences}
+        requireForAutoWithdraw={pendingEnableAutoWithdraw}
+        hasExistingAccounts={bankAccounts.length > 0}
+        onSubmit={handleAddBankAccount}
+      />
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 p-6">
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="-mt-14 h-24 w-24 rounded-full ring-4 ring-background" />
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-56" />
+        </div>
+      }
+    >
+      <ProfilePageContent />
+    </Suspense>
   );
 }

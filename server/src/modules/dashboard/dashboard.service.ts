@@ -17,6 +17,7 @@ export interface MemberDashboardDto {
     role: string;
     kycStatus: KycStatus;
     autoReinvest: boolean;
+    autoWithdrawProfit: boolean;
   };
   wallet: {
     balanceKobo: string;
@@ -120,7 +121,7 @@ export default class DashboardService {
             take: 1,
           },
           preferences: {
-            select: { autoReinvest: true },
+            select: { autoReinvest: true, autoWithdrawProfit: true },
           },
         },
       }),
@@ -249,6 +250,7 @@ export default class DashboardService {
         role: user.role,
         kycStatus: user.kycProfiles[0]?.kycStatus ?? KycStatus.NOT_SUBMITTED,
         autoReinvest: user.preferences?.autoReinvest ?? false,
+        autoWithdrawProfit: user.preferences?.autoWithdrawProfit ?? false,
       },
       wallet: {
         balanceKobo: walletSummary.balanceKobo.toString(),

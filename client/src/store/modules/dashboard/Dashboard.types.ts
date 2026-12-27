@@ -14,6 +14,7 @@ export interface MemberDashboardData {
     role: string;
     kycStatus: "NOT_SUBMITTED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
     autoReinvest: boolean;
+    autoWithdrawProfit: boolean;
   };
   wallet: {
     balanceKobo: string;

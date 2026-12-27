@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserProfileCard } from "@/components/admin/users/[id]/user-profile-card";
 import { UserKycCard } from "@/components/admin/users/[id]/user-kyc-card";
 import { UserFinancialsTabs } from "@/components/admin/users/[id]/user-financial-tabs";
-import { accountTone, currencyForCountry, titleCase, toneClass } from "@/components/admin/users/utils";
+import { accountTone, titleCase, toneClass } from "@/components/admin/users/utils";
 
 export default function AdminUserDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -43,8 +43,6 @@ export default function AdminUserDetailPage() {
     );
   }
 
-  const currency = currencyForCountry(user.kyc?.countryCode);
-
   return (
     <div className="flex-1 space-y-4 p-4 pt-6 md:p-8">
       <Link
@@ -72,7 +70,7 @@ export default function AdminUserDetailPage() {
 
         {/* Right column */}
         <main className="lg:col-span-2">
-          <UserFinancialsTabs userId={user.id} currency={currency} user={user} />
+          <UserFinancialsTabs userId={user.id} user={user} />
         </main>
       </div>
     </div>

@@ -10,6 +10,8 @@ import type {
   EditUserInput,
   UserPreferences,
   UpdatePreferencesInput,
+  BankAccount,
+  CreateBankAccountInput,
 } from "./User.types";
 
 export type {
@@ -28,6 +30,8 @@ export type {
   UserTransactionsResponse,
   UserPreferences,
   UpdatePreferencesInput,
+  BankAccount,
+  CreateBankAccountInput,
 } from "./User.types";
 
 /**
@@ -59,6 +63,9 @@ export const userApi = rootApi.injectEndpoints({
         role?: string;
         status?: string;
         kycStatus?: string;
+        isEmailVerified?: string;
+        sortBy?: "createdAt" | "name" | "email";
+        sortOrder?: "asc" | "desc";
       }
     >({
       query: (params) => ({
@@ -142,7 +149,48 @@ export const userApi = rootApi.injectEndpoints({
         body,
       }),
       transformResponse: unwrap<UserPreferences>,
-      invalidatesTags: ["UserProfile"],
+      invalidatesTags: ["UserProfile", "Dashboard"],
+    }),
+
+    // ── List current user's saved bank accounts
+    getMyBankAccounts: builder.query<BankAccount[], void>({
+      query: () => ({
+        url: "/users/me/bank-accounts",
+        method: "GET",
+      }),
+      transformResponse: unwrap<BankAccount[]>,
+      providesTags: ["UserProfile"],
+    }),
+
+    // ── Add or update a saved bank account
+    addBankAccount: builder.mutation<BankAccount, CreateBankAccountInput>({
+      query: (body) => ({
+        url: "/users/me/bank-accounts",
+        method: "POST",
+        body,
+      }),
+      transformResponse: unwrap<BankAccount>,
+      invalidatesTags: ["UserProfile", "Emergency"],
+    }),
+
+    // ── Mark a saved bank account as default
+    setDefaultBankAccount: builder.mutation<BankAccount, string>({
+      query: (id) => ({
+        url: `/users/me/bank-accounts/${id}/default`,
+        method: "PATCH",
+      }),
+      transformResponse: unwrap<BankAccount>,
+      invalidatesTags: ["UserProfile", "Emergency"],
+    }),
+
+    // ── Delete a saved bank account
+    deleteBankAccount: builder.mutation<{ deleted: boolean; id: string }, string>({
+      query: (id) => ({
+        url: `/users/me/bank-accounts/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: unwrap<{ deleted: boolean; id: string }>,
+      invalidatesTags: ["UserProfile", "Emergency"],
     }),
 
     // ── Update user status
@@ -184,6 +232,10 @@ export const {
   useGetMeQuery,
   useGetMyPreferencesQuery,
   useUpdateMyPreferencesMutation,
+  useGetMyBankAccountsQuery,
+  useAddBankAccountMutation,
+  useSetDefaultBankAccountMutation,
+  useDeleteBankAccountMutation,
   useUpdateUserStatusMutation,
   useEditUserMutation,
 } = userApi;

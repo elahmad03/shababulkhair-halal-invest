@@ -455,8 +455,7 @@ export function EditUserDialog({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="NOT_SUBMITTED">Not Submitted</SelectItem>
-                      <SelectItem value="SUBMITTED">Submitted</SelectItem>
-                      <SelectItem value="PENDING_MANUAL_REVIEW">Pending Manual Review</SelectItem>
+                      <SelectItem value="PENDING_REVIEW">Pending Review</SelectItem>
                       <SelectItem value="VERIFIED">Verified</SelectItem>
                       <SelectItem value="REJECTED">Rejected</SelectItem>
                     </SelectContent>

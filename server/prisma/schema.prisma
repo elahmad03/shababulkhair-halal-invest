@@ -280,6 +280,7 @@ model BankAccount {
   user                 User                           @relation(fields: [userId], references: [id])
   disbursements        DisbursementRequest[]
   emergencyWithdrawals EmergencyDisbursementRequest[]
+  preferences          UserPreference[]
 
   @@unique([userId, accountNumber])
   @@map("bank_accounts")
@@ -485,11 +486,14 @@ model Notification {
 }
 
 model UserPreference {
-  id           String  @id @default(uuid()) @db.Uuid
-  userId       String  @unique @db.Uuid @map("user_id")
-  autoReinvest Boolean @default(true) @map("auto_reinvest")
+  id                        String  @id @default(uuid()) @db.Uuid
+  userId                    String  @unique @db.Uuid @map("user_id")
+  autoReinvest              Boolean @default(true) @map("auto_reinvest")
+  autoWithdrawProfit        Boolean @default(false) @map("auto_withdraw_profit")
+  autoWithdrawBankAccountId String? @db.Uuid @map("auto_withdraw_bank_account_id")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  autoWithdrawBankAccount BankAccount? @relation(fields: [autoWithdrawBankAccountId], references: [id], onDelete: SetNull)
 
   @@map("user_preferences")
 }

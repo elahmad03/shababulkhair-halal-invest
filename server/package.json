@@ -11,6 +11,7 @@
 		"test-mail": "tsx testMail.ts",
 		"test-smtp": "tsx src/test-smtp.ts",
 		"type-check": "tsc --noEmit",
+		"test": "tsx --test \"tests/*.test.ts\"",
 		"email": "pnpm exec react-email dev"
 	},
 	"dependencies": {

@@ -1,6 +1,6 @@
 export type UserRole = "ADMIN" | "COMMITTEE" | "MEMBER";
 export type AccountStatus = "ACTIVE" | "SUSPENDED" | "DECEASED";
-export type KycStatusType = "NOT_SUBMITTED" | "SUBMITTED" | "PENDING_MANUAL_REVIEW" | "VERIFIED" | "REJECTED";
+export type KycStatusType = "NOT_SUBMITTED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
 
 export interface EditUserInput {
   firstName?: string;
@@ -78,20 +78,27 @@ export interface User {
     nextOfKinRelationship?: string;
     nextOfKinPhone?: string;
   };
+  wallet?: {
+    balanceKobo: string | number;
+    lockedBalanceKobo: string | number;
+  };
+  totalInvestedKobo?: string | number;
+  totalProfitEarnedKobo?: string | number;
   _count?: {
     investments: number;
     ledgerEntries: number;
   };
 }
 
-export interface UserDetail extends User {
+export interface UserDetail extends Omit<User, "wallet"> {
   updatedAt: string;
   editLogs?: UserEditLogItem[];
   kycVersions?: KycVersionItem[];
   wallet?: {
     id: string;
-    balance: number;
-    currency: string;
+    balance: number | string;
+    lockedBalance?: number | string;
+    currency?: string;
   };
 }
 
@@ -142,7 +149,8 @@ export interface Investment {
     name: string;
     status: string;
   };
-  amount: number;
+  amount: number | string;
+  profitEarned?: number | string;
   sharesAcquired: number;
   investmentDate: string;
   status: string;
@@ -154,7 +162,7 @@ export interface Transaction {
   transactionHash: string;
   type: string;
   status: string;
-  amount: number;
+  amount: number | string;
   currency: string;
   description: string;
   relatedVenture?: {
@@ -188,10 +196,31 @@ export interface UserTransactionsResponse {
   };
 }
 
+export interface BankAccount {
+  id: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  isDefault: boolean;
+  createdAt?: string;
+}
+
+export interface CreateBankAccountInput {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  isDefault?: boolean;
+}
+
 export interface UserPreferences {
   autoReinvest: boolean;
+  autoWithdrawProfit: boolean;
+  autoWithdrawBankAccountId: string | null;
+  autoWithdrawBankAccount: BankAccount | null;
 }
 
 export interface UpdatePreferencesInput {
-  autoReinvest: boolean;
+  autoReinvest?: boolean;
+  autoWithdrawProfit?: boolean;
+  autoWithdrawBankAccountId?: string | null;
 }

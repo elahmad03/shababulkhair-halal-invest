@@ -4,7 +4,10 @@
  */
 
 import {
+  AccountStatus,
   CycleStatus,
+  DisbursementStatus,
+  DisbursementType,
   DistributionStatus,
   KycStatus,
   Prisma,
@@ -37,6 +40,12 @@ function maskEmail(email: string): string {
     return `${local[0]}***${local.slice(-1)}@${domain}`;
   }
   return `***@${domain}`;
+}
+
+function formatKoboAmount(kobo: bigint): string {
+  const naira = kobo / 100n;
+  const rem = kobo % 100n;
+  return `${naira.toLocaleString("en-NG")}.${rem.toString().padStart(2, "0")}`;
 }
 
 function maskPhone(phone: string): string {
@@ -405,6 +414,52 @@ export default class CycleService {
       });
 
       // 2. Credit member wallets with profit only, record PROFIT_DISTRIBUTION txn, update profitEarnedKobo, create ProfitDistributionItem
+      const positivePayoutUserIds = investorPayouts
+        .filter(({ payout }) => payout > 0n)
+        .map(({ inv }) => inv.userId);
+
+      const autoWithdrawUsers =
+        positivePayoutUserIds.length > 0
+          ? await tx.user.findMany({
+              where: {
+                id: { in: positivePayoutUserIds },
+                preferences: { is: { autoWithdrawProfit: true } },
+              },
+              select: {
+                id: true,
+                status: true,
+                preferences: {
+                  select: {
+                    autoWithdrawProfit: true,
+                    autoWithdrawBankAccount: {
+                      select: {
+                        id: true,
+                        bankName: true,
+                        accountNumber: true,
+                      },
+                    },
+                  },
+                },
+                kycProfiles: {
+                  where: { isActive: true, kycStatus: KycStatus.VERIFIED },
+                  select: { id: true },
+                  take: 1,
+                },
+                bankAccounts: {
+                  orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+                  select: {
+                    id: true,
+                    bankName: true,
+                    accountNumber: true,
+                  },
+                  take: 1,
+                },
+              },
+            })
+          : [];
+
+      const autoWithdrawUserMap = new Map(autoWithdrawUsers.map((u) => [u.id, u]));
+
       for (const { inv, payout } of investorPayouts) {
         await tx.shareholderInvestment.update({
           where: { id: inv.id },
@@ -430,6 +485,63 @@ export default class CycleService {
               relatedEntityId: cycleId,
             },
           });
+
+          const autoUser = autoWithdrawUserMap.get(inv.userId);
+          if (autoUser?.preferences?.autoWithdrawProfit) {
+            const payoutFormatted = formatKoboAmount(payout);
+            const targetBank =
+              autoUser.preferences.autoWithdrawBankAccount ?? autoUser.bankAccounts[0] ?? null;
+
+            if (autoUser.status !== AccountStatus.ACTIVE) {
+              // Skip automatic withdrawal requests for non-active accounts.
+            } else if (autoUser.kycProfiles.length === 0) {
+              await tx.notification.create({
+                data: {
+                  userId: inv.userId,
+                  title: "Auto-Withdraw Profit Skipped",
+                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because your KYC verification is not active.`,
+                  link: "/user/onboarding/kyc",
+                },
+              });
+            } else if (!targetBank) {
+              await tx.notification.create({
+                data: {
+                  userId: inv.userId,
+                  title: "Auto-Withdraw Profit Skipped",
+                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because no bank account is configured.`,
+                  link: "/user/profile?tab=settings",
+                },
+              });
+            } else {
+              await tx.wallet.update({
+                where: { userId: inv.userId },
+                data: {
+                  balanceKobo: { decrement: payout },
+                  lockedBalanceKobo: { increment: payout },
+                },
+              });
+
+              await tx.disbursementRequest.create({
+                data: {
+                  userId: inv.userId,
+                  bankAccountId: targetBank.id,
+                  amountKobo: payout,
+                  disbursementType: DisbursementType.PROFIT_ONLY,
+                  relatedCycleId: cycleId,
+                  status: DisbursementStatus.PENDING,
+                },
+              });
+
+              await tx.notification.create({
+                data: {
+                  userId: inv.userId,
+                  title: "Auto-Withdraw Profit Requested",
+                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was automatically submitted for withdrawal to ${targetBank.bankName} (${targetBank.accountNumber}) and is awaiting admin approval.`,
+                  link: "/user/wallet",
+                },
+              });
+            }
+          }
         }
 
         await tx.profitDistributionItem.create({
@@ -863,9 +975,19 @@ export default class CycleService {
 
   // ── QUERIES ───────────────────────────────────────────────────────────────
 
-  static async listCycles(page = 1, limit = 10, status?: CycleStatus) {
+  static async listCycles(page = 1, limit = 10, status?: CycleStatus, search?: string) {
     const skip = (page - 1) * limit;
-    const where = status ? { status } : {};
+    const trimmedSearch = search?.trim();
+    const where: any = {};
+    if (status) {
+      where.status = status;
+    }
+    if (trimmedSearch) {
+      where.OR = [
+        { cycleName: { contains: trimmedSearch, mode: "insensitive" } },
+        { description: { contains: trimmedSearch, mode: "insensitive" } },
+      ];
+    }
     const [cycles, total] = await prisma.$transaction([
       prisma.investmentCycle.findMany({
         where,

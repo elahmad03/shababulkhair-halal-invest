@@ -7,10 +7,13 @@ export const updateUserStatusSchema = z.object({
 export const listUsersQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(10),
-  search: z.string().optional(),
-  role: z.string().optional(),
-  status: z.string().optional(),
-  kycStatus: z.string().optional(),
+  search: z.string().trim().optional(),
+  role: z.string().trim().optional(),
+  status: z.string().trim().optional(),
+  kycStatus: z.string().trim().optional(),
+  isEmailVerified: z.enum(["true", "false"]).optional(),
+  sortBy: z.enum(["createdAt", "name", "email"]).optional(),
+  sortOrder: z.enum(["asc", "desc"]).optional(),
 });
 
 const nameRegex = /^[a-zA-Z\s'-]+$/;

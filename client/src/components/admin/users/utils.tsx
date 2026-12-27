@@ -1,5 +1,7 @@
 // components/admin/users/utils.ts
 
+import { formatCurrency } from "@/lib/utils";
+
 export function initials(first?: string, last?: string) {
   return `${first?.[0] ?? ""}${last?.[0] ?? ""}`.toUpperCase() || "?";
 }
@@ -13,20 +15,10 @@ export function titleCase(value?: string) {
     .join(" ");
 }
 
-// No wallet currency comes back from the API — infer it from the member's
-// country so a Nigerian member's figures render in ₦ rather than a hardcoded $.
-export function currencyForCountry(code?: string) {
-  return code === "NG" ? "NGN" : "USD";
-}
-
-export function money(amount: number | string | undefined, currencyCode = "NGN") {
-  const value = typeof amount === "string" ? Number(amount) : amount;
-  if (value === undefined || Number.isNaN(value)) return "—";
-  return new Intl.NumberFormat(currencyCode === "NGN" ? "en-NG" : "en-US", {
-    style: "currency",
-    currency: currencyCode,
-    maximumFractionDigits: 2,
-  }).format(value);
+export function money(amount: number | bigint | string | null | undefined) {
+  if (amount == null) return "—";
+  if (typeof amount === "number" && Number.isNaN(amount)) return "—";
+  return formatCurrency(amount);
 }
 
 export function formatDate(
@@ -42,8 +34,8 @@ export function formatDate(
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
 const TONE_CLASS: Record<Tone, string> = {
-  success: "border-transparent bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  warning: "border-transparent bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  success: "border-transparent bg-primary/10 text-primary",
+  warning: "border-transparent bg-secondary text-secondary-foreground",
   danger: "border-transparent bg-destructive/10 text-destructive",
   neutral: "border-transparent bg-muted text-muted-foreground",
 };

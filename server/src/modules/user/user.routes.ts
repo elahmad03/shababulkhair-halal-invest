@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authMiddleware, authorizeRoles } from "../../common/middleware/auth.middleware";
 import * as UserController from "./user.controller";
 import * as PreferenceController from "./preference.controller";
+import * as BankAccountController from "./bankAccount.controller";
 
 const router = Router();
 
@@ -41,5 +42,17 @@ router.get("/me/preferences", PreferenceController.getMyPreferences);
 
 // PUT /me/preferences - Update user's investment preferences
 router.put("/me/preferences", PreferenceController.updateMyPreferences);
+
+// GET /me/bank-accounts - List user's saved bank accounts
+router.get("/me/bank-accounts", BankAccountController.listMyBankAccounts);
+
+// POST /me/bank-accounts - Add or update a saved bank account
+router.post("/me/bank-accounts", BankAccountController.addBankAccount);
+
+// PATCH /me/bank-accounts/:id/default - Mark a bank account as default
+router.patch("/me/bank-accounts/:id/default", BankAccountController.setDefaultBankAccount);
+
+// DELETE /me/bank-accounts/:id - Delete a saved bank account
+router.delete("/me/bank-accounts/:id", BankAccountController.deleteBankAccount);
 
 export default router;

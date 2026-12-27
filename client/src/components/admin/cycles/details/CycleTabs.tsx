@@ -41,7 +41,11 @@ export function CycleTabs({ cycleData }: CycleTabsProps) {
 
       {/* Tab Content */}
       <TabsContent value="investors" className="mt-6 space-y-4">
-        <InvestorsTab investors={cycleData.investors} />
+        <InvestorsTab
+          investors={cycleData.investors}
+          cycleName={cycleData.name}
+          investorPool={cycleData.investorPool}
+        />
       </TabsContent>
 
       <TabsContent value="ventures" className="mt-6 space-y-4">

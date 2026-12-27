@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertCircle, Bell, RefreshCw, Repeat } from "lucide-react";
+import { AlertCircle, Banknote, Bell, RefreshCw, Repeat } from "lucide-react";
 import { KycPrompt } from "@/components/shared/KycPrompt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,16 @@ export default function MemberDashboardPage() {
             >
               <Repeat className="h-4 w-4" />
               Auto-Reinvest: {dashboard.user.autoReinvest ? "ON" : "OFF"}
+            </Badge>
+          </Link>
+
+          <Link href="/user/profile?tab=settings">
+            <Badge
+              variant={dashboard.user.autoWithdrawProfit ? "default" : "secondary"}
+              className="gap-1.5 rounded-lg px-3 py-1"
+            >
+              <Banknote className="h-4 w-4" />
+              Auto-Withdraw Profit: {dashboard.user.autoWithdrawProfit ? "ON" : "OFF"}
             </Badge>
           </Link>
 

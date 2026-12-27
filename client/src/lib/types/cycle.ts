@@ -26,6 +26,7 @@ export function mapStatus(status?: string | null): CycleStatus {
 
 export interface Investor {
   id: string;
+  userId?: string;
   memberName: string;
   contact: string;
   role?: string;
@@ -34,6 +35,8 @@ export interface Investor {
   sharePercentage: number;
   profitEarned?: bigint;
   amountWithProfit?: bigint;
+  withdraw: bigint;
+  newCapital: bigint;
 }
 
 export interface BusinessVenture {

@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, BadgeCheck, CheckCircle2, Loader2, Mail, Pencil, Phone, ShieldCheck } from "lucide-react";
+import { AlertCircle, BadgeCheck, CheckCircle2, Loader2, Mail, Pencil, Phone, ShieldCheck, ZoomIn } from "lucide-react";
 import { useUpdateUserStatusMutation, type UserDetail } from "@/store/modules/user/userApi";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -19,18 +19,20 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { formatCurrency } from "@/lib/utils";
 import { EditUserDialog } from "../EditUserDialog";
-import { accountTone, currencyForCountry, initials, money, resolveDocumentUrl, titleCase, toneClass } from "../utils";
+import { ImagePreviewDialog } from "../ImagePreviewDialog";
+import { accountTone, initials, resolveDocumentUrl, titleCase, toneClass } from "../utils";
 
 export function UserProfileCard({ user }: { user: UserDetail }) {
   const [updateStatus, { isLoading }] = useUpdateUserStatusMutation();
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
 
   const status = user.status;
   const isActive = status === "ACTIVE";
   const isDeceased = status === "DECEASED";
-  const currency = currencyForCountry(user.kyc?.countryCode);
   const avatarSrc = resolveDocumentUrl(user.kyc?.avatarUrl ?? user.avatarUrl);
 
   async function handleConfirm() {
@@ -46,13 +48,32 @@ export function UserProfileCard({ user }: { user: UserDetail }) {
   return (
     <Card>
       <CardHeader className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-start sm:text-left">
-        <Avatar className="h-16 w-16 flex-none sm:h-14 sm:w-14">
-          <AvatarImage src={avatarSrc} alt="" />
-          <AvatarFallback className="text-base font-semibold">
-            {initials(user.firstName, user.lastName)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0">
+        {avatarSrc ? (
+          <button
+            type="button"
+            onClick={() => setPhotoPreviewOpen(true)}
+            className="group relative flex-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            aria-label={`Enlarge profile photo for ${user.firstName} ${user.lastName}`}
+            title="Click to enlarge profile photo"
+          >
+            <Avatar className="h-16 w-16 transition group-hover:opacity-85 sm:h-14 sm:w-14">
+              <AvatarImage src={avatarSrc} alt={`${user.firstName} ${user.lastName}`} />
+              <AvatarFallback className="text-base font-semibold">
+                {initials(user.firstName, user.lastName)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/60 opacity-0 transition-opacity group-hover:opacity-100">
+              <ZoomIn className="h-4 w-4 text-foreground" />
+            </span>
+          </button>
+        ) : (
+          <Avatar className="h-16 w-16 flex-none sm:h-14 sm:w-14">
+            <AvatarFallback className="text-base font-semibold">
+              {initials(user.firstName, user.lastName)}
+            </AvatarFallback>
+          </Avatar>
+        )}
+        <div className="min-w-0 flex-1">
           <CardTitle className="truncate text-base">
             {user.firstName} {user.lastName}
           </CardTitle>
@@ -63,6 +84,16 @@ export function UserProfileCard({ user }: { user: UserDetail }) {
             </Badge>
             <Badge className={toneClass(accountTone(status))}>{titleCase(status)}</Badge>
           </div>
+          {avatarSrc && (
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewOpen(true)}
+              className="mt-1.5 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+            >
+              <ZoomIn className="h-3 w-3" />
+              Enlarge photo
+            </button>
+          )}
         </div>
       </CardHeader>
 
@@ -78,11 +109,21 @@ export function UserProfileCard({ user }: { user: UserDetail }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2.5">
-          <span className="text-xs text-muted-foreground">Wallet balance</span>
-          <span className="font-mono text-sm font-semibold tabular-nums">
-            {money(user.wallet?.balance, currency)}
-          </span>
+        <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">Wallet balance</span>
+            <span className="font-mono text-sm font-semibold tabular-nums">
+              {user.wallet != null ? formatCurrency(user.wallet.balance) : "—"}
+            </span>
+          </div>
+          {user.wallet?.lockedBalance != null && (
+            <div className="flex items-center justify-between border-t border-border/60 pt-1.5">
+              <span className="text-xs text-muted-foreground">Locked balance</span>
+              <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
+                {formatCurrency(user.wallet.lockedBalance)}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -151,7 +192,7 @@ export function UserProfileCard({ user }: { user: UserDetail }) {
         <div className="flex flex-col gap-1 border-t pt-3">
           {["APPROVED", "VERIFIED"].includes((user.kyc?.status ?? "").toUpperCase()) ? (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <BadgeCheck className="h-3.5 w-3.5 text-emerald-500" />
+              <BadgeCheck className="h-3.5 w-3.5 text-primary" />
               Identity verified
             </p>
           ) : (
@@ -163,17 +204,25 @@ export function UserProfileCard({ user }: { user: UserDetail }) {
 
           {user.isEmailVerified ? (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
               Email verified
             </p>
           ) : (
-            <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-              <AlertCircle className="h-3.5 w-3.5" />
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <AlertCircle className="h-3.5 w-3.5 text-destructive" />
               Email unverified
             </p>
           )}
         </div>
       </CardContent>
+
+      <ImagePreviewDialog
+        open={photoPreviewOpen}
+        onOpenChange={setPhotoPreviewOpen}
+        src={avatarSrc}
+        title={`${user.firstName} ${user.lastName} — Profile Photo`}
+        subtitle={user.email}
+      />
     </Card>
   );
 }

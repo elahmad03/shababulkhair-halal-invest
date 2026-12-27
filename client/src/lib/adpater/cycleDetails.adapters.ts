@@ -40,7 +40,10 @@ function maskContactFallback(email?: string | null, phoneNumber?: string | null)
   return "—";
 }
 
-export const mapCycleDetailsToUI = (data: any): CycleDetails => {
+export const mapCycleDetailsToUI = (
+  data: any,
+  withdrawalsByUser?: Map<string, bigint>
+): CycleDetails => {
   if (!data) {
     return {
       id: "",
@@ -72,9 +75,14 @@ export const mapCycleDetailsToUI = (data: any): CycleDetails => {
   // Map investors preserving integer Kobo amounts
   const investors = (data.investments || []).map((inv: any) => {
     const user = inv.user || {};
+    const userId = String(inv.userId || user.id || "");
     const totalInvested = toKoboBigInt(inv.amountInvestedKobo);
     const sharesAllocated = toKoboBigInt(inv.sharesAllocated);
     const profitEarned = toKoboBigInt(inv.profitEarnedKobo);
+    const amountWithProfit = totalInvested + profitEarned;
+    const withdraw = (userId && withdrawalsByUser?.get(userId)) || 0n;
+    const newCapital =
+      amountWithProfit > withdraw ? amountWithProfit - withdraw : 0n;
 
     // Calculate share percentage against total capital in basis points, then convert to percentage
     const sharePercentage =
@@ -84,6 +92,7 @@ export const mapCycleDetailsToUI = (data: any): CycleDetails => {
 
     return {
       id: inv.id,
+      userId,
       memberName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || "Unknown",
       contact: user.contact || maskContactFallback(user.email, user.phoneNumber),
       role: user.role || "MEMBER",
@@ -91,7 +100,9 @@ export const mapCycleDetailsToUI = (data: any): CycleDetails => {
       amountInvested: totalInvested, // Preserved integer Kobo BigInt
       sharePercentage,
       profitEarned, // Preserved integer Kobo BigInt
-      amountWithProfit: totalInvested + profitEarned,
+      amountWithProfit,
+      withdraw,
+      newCapital,
     };
   });
 

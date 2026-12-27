@@ -6,16 +6,20 @@ import { ColumnDef } from "@tanstack/react-table";
 import {
   CalendarDays,
   Clock3,
+  MailCheck,
+  MailWarning,
   MoreHorizontal,
   Pencil,
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
   UserRound,
-  UserRoundX,
+  ZoomIn,
 } from "lucide-react";
 
 import type { User } from "@/store/modules/user/userApi";
+import { formatCurrency } from "@/lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditUserDialog } from "./EditUserDialog";
+import { ImagePreviewDialog } from "./ImagePreviewDialog";
+import { initials } from "./utils";
 
 export type UserRow = {
   id: string;
@@ -35,16 +41,19 @@ export type UserRow = {
   lastName?: string;
   email: string;
   phoneNumber?: string;
+  avatarUrl?: string;
   role: User["role"];
   status: User["status"];
   isEmailVerified?: boolean;
   kycStatus?: string; // raw value from user.kyc?.status
   kyc?: User["kyc"];
+  walletBalanceKobo?: string | number;
+  totalInvestedKobo?: string | number;
   investments: number;
   createdAt: string;
 };
 
-const roleConfig: Record<User["role"], { label: string; className: string }> = {
+export const roleConfig: Record<User["role"], { label: string; className: string }> = {
   ADMIN: {
     label: "Admin",
     className: "border-destructive/30 bg-destructive/10 text-destructive",
@@ -59,11 +68,10 @@ const roleConfig: Record<User["role"], { label: string; className: string }> = {
   },
 };
 
-const statusConfig: Record<User["status"], { label: string; className: string }> = {
+export const statusConfig: Record<User["status"], { label: string; className: string }> = {
   ACTIVE: {
     label: "Active",
-    className:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    className: "border-primary/30 bg-primary/10 text-primary",
   },
   SUSPENDED: {
     label: "Suspended",
@@ -81,8 +89,8 @@ type KycBadge = {
   className: string;
 };
 
-function getKycBadge(raw?: string): KycBadge {
-  if (!raw) {
+export function getKycBadge(raw?: string): KycBadge {
+  if (!raw || raw.toUpperCase() === "NOT_SUBMITTED") {
     return {
       label: "Not submitted",
       icon: ShieldAlert,
@@ -96,8 +104,7 @@ function getKycBadge(raw?: string): KycBadge {
     return {
       label: "Verified",
       icon: ShieldCheck,
-      className:
-        "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+      className: "border-primary/30 bg-primary/10 text-primary",
     };
   }
 
@@ -113,8 +120,7 @@ function getKycBadge(raw?: string): KycBadge {
     return {
       label: "Pending review",
       icon: Clock3,
-      className:
-        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+      className: "border-border bg-secondary text-secondary-foreground",
     };
   }
 
@@ -172,33 +178,72 @@ function UserRowActions({ user }: { user: UserRow }) {
   );
 }
 
+function UserIdentityCell({ user }: { user: UserRow }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-3">
+        {user.avatarUrl ? (
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="group relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            aria-label={`Enlarge profile photo for ${user.fullName}`}
+            title="View profile photo"
+          >
+            <Avatar className="size-10 border border-border">
+              <AvatarImage src={user.avatarUrl} alt={user.fullName} />
+              <AvatarFallback className="text-xs font-semibold">
+                {initials(user.firstName, user.lastName)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/60 opacity-0 transition-opacity group-hover:opacity-100">
+              <ZoomIn className="h-3.5 w-3.5 text-foreground" />
+            </span>
+          </button>
+        ) : (
+          <Avatar className="size-10 shrink-0 border border-border">
+            <AvatarFallback className="text-xs font-semibold text-muted-foreground">
+              {initials(user.firstName, user.lastName)}
+            </AvatarFallback>
+          </Avatar>
+        )}
+
+        <Link
+          href={`/admin/users/${user.id}`}
+          className="group flex min-w-0 flex-col gap-0.5"
+        >
+          <span className="truncate font-medium transition-colors group-hover:text-primary">
+            {user.fullName}
+          </span>
+          <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+            {user.isEmailVerified ? (
+              <MailCheck className="h-3 w-3 shrink-0 text-primary" aria-label="Email verified" />
+            ) : (
+              <MailWarning className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Email unverified" />
+            )}
+            <span className="truncate">{user.email}</span>
+          </span>
+        </Link>
+      </div>
+
+      <ImagePreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        src={user.avatarUrl}
+        title={`${user.fullName} — Profile Photo`}
+        subtitle={user.email}
+      />
+    </>
+  );
+}
+
 export const columns: ColumnDef<UserRow>[] = [
   {
     accessorKey: "fullName",
     header: "User",
-    cell: ({ row }) => {
-      const user = row.original;
-
-      return (
-        <Link
-          href={`/admin/users/${user.id}`}
-          className="group flex min-w-0 items-center gap-3"
-        >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full border bg-muted text-muted-foreground">
-            <UserRound className="size-5" />
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="truncate font-medium transition-colors group-hover:text-primary">
-              {user.fullName}
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {user.email}
-            </span>
-          </div>
-        </Link>
-      );
-    },
+    cell: ({ row }) => <UserIdentityCell user={row.original} />,
   },
   {
     accessorKey: "role",
@@ -242,10 +287,29 @@ export const columns: ColumnDef<UserRow>[] = [
     },
   },
   {
-    accessorKey: "investments",
-    header: "Investments",
+    accessorKey: "walletBalanceKobo",
+    header: () => <div className="text-right">Wallet</div>,
     cell: ({ row }) => (
-      <span className="text-sm tabular-nums">{row.original.investments}</span>
+      <div className="whitespace-nowrap text-right font-mono text-sm tabular-nums text-foreground">
+        {row.original.walletBalanceKobo != null
+          ? formatCurrency(row.original.walletBalanceKobo)
+          : "—"}
+      </div>
+    ),
+  },
+  {
+    accessorKey: "totalInvestedKobo",
+    header: () => <div className="text-right">Invested</div>,
+    cell: ({ row }) => (
+      <div className="whitespace-nowrap text-right">
+        <div className="font-mono text-sm tabular-nums text-foreground">
+          {formatCurrency(row.original.totalInvestedKobo ?? 0)}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {row.original.investments}{" "}
+          {row.original.investments === 1 ? "cycle" : "cycles"}
+        </div>
+      </div>
     ),
   },
   {
