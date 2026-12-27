@@ -33,6 +33,7 @@ import { useGetMemberLedgerQuery } from "@/store/modules/ledger/ledgerApi";
 import { PreferencesSettingsCard } from "@/components/user/profile/PreferencesSettingsCard";
 import { BankAccountsSettingsCard } from "@/components/user/profile/BankAccountsSettingsCard";
 import { AddBankAccountDialog } from "@/components/user/profile/AddBankAccountDialog";
+import { AppInstallationCard } from "@/components/pwa/AppInstallationCard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -664,6 +665,8 @@ function ProfilePageContent() {
               onSetDefault={handleSetDefaultBank}
               onDelete={handleDeleteBank}
             />
+
+            <AppInstallationCard />
           </TabsContent>
         </Tabs>
       </div>
