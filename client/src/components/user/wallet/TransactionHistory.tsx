@@ -14,6 +14,7 @@ import {
 
 interface Transaction {
   id: string;
+  transactionRef?: string;
   transactionType: string;
   amountKobo: string;
   transactionStatus: string;
@@ -85,6 +86,11 @@ export default function TransactionHistory({ transactions }: { transactions: Tra
                     <p className="font-medium text-sm leading-none">
                       {tx.transactionType.replace(/_/g, " ")}
                     </p>
+                    {tx.transactionRef && (
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {tx.transactionRef}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {new Intl.DateTimeFormat('en-NG', { 
                         dateStyle: 'medium', 

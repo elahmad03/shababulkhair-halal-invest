@@ -35,6 +35,11 @@ export function RecentTransactionsCard({ transactions }: RecentTransactionsCardP
                   <p className="truncate text-sm font-medium text-foreground">
                     {tx.transactionType.replace(/_/g, " ")}
                   </p>
+                  {tx.transactionRef && (
+                    <p className="font-mono text-[11px] text-muted-foreground">
+                      {tx.transactionRef}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {new Date(tx.createdAt).toLocaleDateString("en-NG", {
                       day: "numeric",

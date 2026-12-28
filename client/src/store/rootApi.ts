@@ -123,6 +123,7 @@ export const rootApi = createApi({
     
     // Wallet & Transactions
     "Wallet",
+    "Deposits",
     "Transactions",
     "Ledger",
     "Transaction",

@@ -1,16 +1,31 @@
 import { 
+  AccountStatus,
   TransactionStatus, 
   TransactionType, 
   DisbursementType,
   DisbursementStatus,
   CycleStatus,
-  KycStatus
+  KycStatus,
+  ManualDepositStatus
 } from "@prisma/client";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { prisma } from "../../config/prisma";
 import { env } from "../../config";
+import {
+  MAX_RECEIPT_SIZE_BYTES,
+  resolveStoredReceiptPath,
+  safeRemoveReceiptFile,
+  verifyAndLockReceiptFile,
+} from "../../config/receiptUpload";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../utils/errors";
-import type { WithdrawInput } from "./wallet.validation";
+import { generateTransactionRef } from "../../utils/transactionRef";
+import {
+  notifyAdminsNewManualDeposit,
+  notifyManualDepositResult,
+} from "./wallet.notifications";
+import type { SubmitManualDepositInput, WithdrawInput } from "./wallet.validation";
 
 const PAYSTACK_SECRET_KEY = env.PAYSTACK_SECRET_KEY || "";
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
@@ -136,9 +151,11 @@ export default class WalletService {
         take: 10,
         select: {
           id: true,
+          transactionRef: true,
           transactionType: true,
           amountKobo: true,
           transactionStatus: true,
+          narration: true,
           createdAt: true,
         },
       }),
@@ -156,7 +173,477 @@ export default class WalletService {
   }
 
   // ==========================================
-  // DEPOSIT WORKFLOW
+  // MANUAL BANK TRANSFER DEPOSIT WORKFLOW
+  // ==========================================
+
+  static getManualDepositBankDetails() {
+    return {
+      bankName: env.MANUAL_DEPOSIT_BANK_NAME,
+      accountNumber: env.MANUAL_DEPOSIT_ACCOUNT_NUMBER,
+      accountName: env.MANUAL_DEPOSIT_ACCOUNT_NAME,
+      minimumDepositNaira: 10_000,
+      minimumDepositKobo: "1000000",
+      maxFileSizeBytes: MAX_RECEIPT_SIZE_BYTES,
+      allowedMimeTypes: [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf",
+      ],
+    };
+  }
+
+  static async submitManualDeposit(
+    userId: string,
+    input: SubmitManualDepositInput,
+    file?: Express.Multer.File
+  ) {
+    if (!file) {
+      throw new BadRequestError("Please upload your payment receipt (JPG, PNG, WebP, or PDF).");
+    }
+
+    try {
+      const verifiedMime = await verifyAndLockReceiptFile(file);
+      const amountKobo = BigInt(Math.round(input.amountNaira * 100));
+
+      if (amountKobo < 1_000_000n) {
+        throw new BadRequestError("Minimum deposit is ₦10,000");
+      }
+
+      const safeOriginalName =
+        path.basename(file.originalname || "receipt").slice(0, 255) || "receipt";
+
+      const result = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true, firstName: true, lastName: true, status: true },
+        });
+
+        if (!user || user.status !== AccountStatus.ACTIVE) {
+          throw new ForbiddenError("Only active member accounts can submit deposits.");
+        }
+
+        const verifiedKyc = await tx.kycProfile.findFirst({
+          where: { userId, isActive: true, kycStatus: KycStatus.VERIFIED },
+          select: { id: true },
+        });
+
+        if (!verifiedKyc) {
+          throw new ForbiddenError(
+            "KYC verification is required before funding your wallet."
+          );
+        }
+
+        const pendingCount = await tx.manualDepositRequest.count({
+          where: { userId, status: ManualDepositStatus.PENDING },
+        });
+
+        if (pendingCount >= 5) {
+          throw new BadRequestError(
+            "You already have 5 pending deposits awaiting verification. Please wait for admin review."
+          );
+        }
+
+        const transaction = await tx.transaction.create({
+          data: {
+            transactionRef: generateTransactionRef(),
+            userId,
+            transactionType: TransactionType.DEPOSIT,
+            amountKobo,
+            transactionStatus: TransactionStatus.PENDING,
+            narration: `Manual bank transfer to ${env.MANUAL_DEPOSIT_BANK_NAME} (pending verification)`,
+            relatedEntityType: "MANUAL_DEPOSIT",
+          },
+        });
+
+        const deposit = await tx.manualDepositRequest.create({
+          data: {
+            userId,
+            amountKobo,
+            senderName: input.senderName ?? null,
+            transferReference: input.transferReference ?? null,
+            receiptFileName: file.filename,
+            receiptMimeType: verifiedMime,
+            receiptOriginalName: safeOriginalName,
+            receiptSizeBytes: file.size,
+            bankName: env.MANUAL_DEPOSIT_BANK_NAME,
+            accountNumber: env.MANUAL_DEPOSIT_ACCOUNT_NUMBER,
+            accountName: env.MANUAL_DEPOSIT_ACCOUNT_NAME,
+            status: ManualDepositStatus.PENDING,
+            transactionId: transaction.id,
+          },
+        });
+
+        await tx.transaction.update({
+          where: { id: transaction.id },
+          data: { relatedEntityId: deposit.id },
+        });
+
+        return {
+          deposit,
+          transactionRef: transaction.transactionRef,
+          memberName: `${user.firstName} ${user.lastName}`.trim(),
+        };
+      });
+
+      void notifyAdminsNewManualDeposit({
+        depositId: result.deposit.id,
+        transactionRef: result.transactionRef,
+        memberName: result.memberName,
+        amountKobo: result.deposit.amountKobo,
+      });
+
+      return {
+        id: result.deposit.id,
+        transactionRef: result.transactionRef,
+        amountKobo: result.deposit.amountKobo.toString(),
+        senderName: result.deposit.senderName,
+        transferReference: result.deposit.transferReference,
+        bankName: result.deposit.bankName,
+        accountNumber: result.deposit.accountNumber,
+        accountName: result.deposit.accountName,
+        receiptOriginalName: result.deposit.receiptOriginalName,
+        receiptMimeType: result.deposit.receiptMimeType,
+        status: result.deposit.status,
+        createdAt: result.deposit.createdAt.toISOString(),
+      };
+    } catch (err) {
+      await safeRemoveReceiptFile(file.filename);
+      throw err;
+    }
+  }
+
+  static async listMyManualDeposits(
+    userId: string,
+    status?: string,
+    page: number = 1,
+    limit: number = 20
+  ) {
+    const where: { userId: string; status?: ManualDepositStatus } = { userId };
+    if (status) {
+      where.status = status as ManualDepositStatus;
+    }
+
+    const [deposits, total] = await Promise.all([
+      prisma.manualDepositRequest.findMany({
+        where,
+        include: {
+          transaction: { select: { transactionRef: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.manualDepositRequest.count({ where }),
+    ]);
+
+    return {
+      deposits: deposits.map((d) => ({
+        id: d.id,
+        transactionRef: d.transaction?.transactionRef ?? null,
+        amountKobo: d.amountKobo.toString(),
+        senderName: d.senderName,
+        transferReference: d.transferReference,
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+        accountName: d.accountName,
+        receiptOriginalName: d.receiptOriginalName,
+        receiptMimeType: d.receiptMimeType,
+        receiptSizeBytes: d.receiptSizeBytes,
+        status: d.status,
+        rejectionReason: d.rejectionReason,
+        createdAt: d.createdAt.toISOString(),
+        reviewedAt: d.reviewedAt?.toISOString() ?? null,
+      })),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  static async listAdminManualDeposits(
+    status?: string,
+    page: number = 1,
+    limit: number = 20
+  ) {
+    const where: { status?: ManualDepositStatus } = {};
+    if (status) {
+      where.status = status as ManualDepositStatus;
+    }
+
+    const [deposits, total, groupedCounts] = await Promise.all([
+      prisma.manualDepositRequest.findMany({
+        where,
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              phoneNumber: true,
+            },
+          },
+          reviewedBy: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+          transaction: {
+            select: {
+              transactionRef: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.manualDepositRequest.count({ where }),
+      prisma.manualDepositRequest.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const counts: Record<ManualDepositStatus, number> = {
+      PENDING: 0,
+      APPROVED: 0,
+      REJECTED: 0,
+    };
+
+    for (const row of groupedCounts) {
+      counts[row.status] = row._count._all;
+    }
+
+    return {
+      data: deposits.map((d) => ({
+        id: d.id,
+        transactionRef: d.transaction?.transactionRef ?? null,
+        userId: d.userId,
+        userName: `${d.user.firstName} ${d.user.lastName}`.trim(),
+        userEmail: d.user.email,
+        userPhone: d.user.phoneNumber,
+        amountKobo: d.amountKobo.toString(),
+        senderName: d.senderName,
+        transferReference: d.transferReference,
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+        accountName: d.accountName,
+        receiptOriginalName: d.receiptOriginalName,
+        receiptMimeType: d.receiptMimeType,
+        receiptSizeBytes: d.receiptSizeBytes,
+        status: d.status,
+        rejectionReason: d.rejectionReason,
+        adminNote: d.adminNote,
+        reviewedByName: d.reviewedBy
+          ? `${d.reviewedBy.firstName} ${d.reviewedBy.lastName}`.trim()
+          : null,
+        createdAt: d.createdAt.toISOString(),
+        reviewedAt: d.reviewedAt?.toISOString() ?? null,
+      })),
+      counts,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  static async getDepositReceiptForAccess(
+    depositId: string,
+    requesterId: string,
+    requesterRole: string
+  ) {
+    const deposit = await prisma.manualDepositRequest.findUnique({
+      where: { id: depositId },
+      select: {
+        id: true,
+        userId: true,
+        receiptFileName: true,
+        receiptMimeType: true,
+        receiptOriginalName: true,
+      },
+    });
+
+    if (!deposit) {
+      throw new NotFoundError("Deposit request not found");
+    }
+
+    if (deposit.userId !== requesterId && requesterRole !== "ADMIN") {
+      throw new ForbiddenError("You are not authorized to view this receipt.");
+    }
+
+    const filePath = resolveStoredReceiptPath(deposit.receiptFileName);
+
+    try {
+      await fs.promises.access(filePath, fs.constants.R_OK);
+    } catch {
+      throw new NotFoundError("Receipt file is no longer available on the server.");
+    }
+
+    return {
+      id: deposit.id,
+      filePath,
+      mimeType: deposit.receiptMimeType,
+      originalName: deposit.receiptOriginalName,
+    };
+  }
+
+  static async resolveManualDeposit(
+    depositId: string,
+    adminId: string,
+    status: "APPROVED" | "REJECTED",
+    rejectionReason?: string,
+    adminNote?: string
+  ) {
+    const cleanReason = rejectionReason?.trim() || adminNote?.trim() || null;
+    if (status === "REJECTED" && (!cleanReason || cleanReason.length < 3)) {
+      throw new BadRequestError(
+        "Please provide a rejection reason (at least 3 characters)."
+      );
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const existing = await tx.manualDepositRequest.findUnique({
+        where: { id: depositId },
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+            },
+          },
+          transaction: {
+            select: {
+              transactionRef: true,
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        throw new NotFoundError("Deposit request not found");
+      }
+
+      const targetStatus =
+        status === "APPROVED"
+          ? ManualDepositStatus.APPROVED
+          : ManualDepositStatus.REJECTED;
+
+      const claimed = await tx.manualDepositRequest.updateMany({
+        where: {
+          id: depositId,
+          status: ManualDepositStatus.PENDING,
+        },
+        data: {
+          status: targetStatus,
+          reviewedById: adminId,
+          reviewedAt: new Date(),
+          rejectionReason: status === "REJECTED" ? cleanReason : null,
+          adminNote: adminNote?.trim() || null,
+        },
+      });
+
+      if (claimed.count === 0) {
+        throw new ConflictError("This deposit request has already been reviewed.");
+      }
+
+      let resolvedTransactionRef = existing.transaction?.transactionRef ?? null;
+
+      if (status === "APPROVED") {
+        if (existing.transactionId) {
+          await tx.transaction.update({
+            where: { id: existing.transactionId },
+            data: {
+              transactionStatus: TransactionStatus.COMPLETED,
+              narration: `Manual bank transfer deposit approved (${existing.bankName})`,
+            },
+          });
+        } else {
+          const createdTx = await tx.transaction.create({
+            data: {
+              transactionRef: generateTransactionRef(),
+              userId: existing.userId,
+              transactionType: TransactionType.DEPOSIT,
+              amountKobo: existing.amountKobo,
+              transactionStatus: TransactionStatus.COMPLETED,
+              narration: `Manual bank transfer deposit approved (${existing.bankName})`,
+              relatedEntityType: "MANUAL_DEPOSIT",
+              relatedEntityId: existing.id,
+            },
+          });
+          resolvedTransactionRef = createdTx.transactionRef;
+        }
+
+        await tx.wallet.upsert({
+          where: { userId: existing.userId },
+          create: {
+            userId: existing.userId,
+            balanceKobo: existing.amountKobo,
+            lockedBalanceKobo: 0n,
+          },
+          update: {
+            balanceKobo: { increment: existing.amountKobo },
+          },
+        });
+      } else {
+        if (existing.transactionId) {
+          await tx.transaction.update({
+            where: { id: existing.transactionId },
+            data: {
+              transactionStatus: TransactionStatus.FAILED,
+              narration: `Manual deposit rejected: ${cleanReason}`,
+            },
+          });
+        }
+      }
+
+      return {
+        depositId: existing.id,
+        transactionRef: resolvedTransactionRef,
+        status,
+        userId: existing.user.id,
+        userEmail: existing.user.email,
+        userFirstName: existing.user.firstName,
+        amountKobo: existing.amountKobo,
+        bankName: existing.bankName,
+        accountNumber: existing.accountNumber,
+        rejectionReason: status === "REJECTED" ? cleanReason : null,
+      };
+    });
+
+    void notifyManualDepositResult({
+      userId: outcome.userId,
+      userEmail: outcome.userEmail,
+      userFirstName: outcome.userFirstName,
+      depositId: outcome.depositId,
+      transactionRef: outcome.transactionRef,
+      status: outcome.status,
+      amountKobo: outcome.amountKobo,
+      bankName: outcome.bankName,
+      accountNumber: outcome.accountNumber,
+      rejectionReason: outcome.rejectionReason,
+    });
+
+    return {
+      depositId: outcome.depositId,
+      transactionRef: outcome.transactionRef,
+      status: outcome.status,
+    };
+  }
+
+  // ==========================================
+  // DEPOSIT WORKFLOW (LEGACY PAYSTACK)
   // ==========================================
 
   static async initializeDeposit(userId: string, amountNaira: number, userEmail: string) {
@@ -169,7 +656,7 @@ export default class WalletService {
     }
 
     const amountKobo = BigInt(Math.round(amountNaira * 100));
-    const transactionRef = crypto.randomUUID();
+    const transactionRef = generateTransactionRef();
 
     const transaction = await prisma.transaction.create({
       data: {
@@ -484,6 +971,7 @@ export default class WalletService {
       if (status === "APPROVED") {
         await tx.transaction.create({
           data: {
+            transactionRef: generateTransactionRef(),
             userId: existingRequest.userId,
             transactionType: TransactionType.WITHDRAWAL,
             amountKobo: existingRequest.amountKobo,
@@ -617,6 +1105,7 @@ export default class WalletService {
 
       const transaction = await tx.transaction.create({
         data: {
+          transactionRef: generateTransactionRef(),
           userId,
           transactionType: amountKobo > 0 ? TransactionType.CAPITAL_RETURN : TransactionType.WITHDRAWAL,
           amountKobo: BigInt(Math.abs(amountKobo)),

@@ -1,6 +1,7 @@
 
 
 import { Request, Response, NextFunction, ErrorRequestHandler } from "express";
+import multer from "multer";
 import { AppError } from "../../utils/errors"; 
 import { env } from "../../config";
 import { errorResponse } from "../../utils/response"; 
@@ -12,6 +13,17 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
 
   if (err instanceof AppError) {
     res.status(err.statusCode).json(errorResponse(err.message));
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Uploaded file is too large. Maximum size is 5 MB."
+        : err.code === "LIMIT_FILE_COUNT"
+          ? "Only one receipt file can be uploaded at a time."
+          : `File upload error: ${err.message}`;
+    res.status(400).json(errorResponse(message));
     return;
   }
 

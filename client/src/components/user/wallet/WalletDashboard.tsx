@@ -3,6 +3,7 @@
 import { useGetWalletSummaryQuery } from "@/store/modules/wallet/walletApi";
 import WalletOverview from "./WalletOverview";
 import TransactionHistory from "./TransactionHistory";
+import ManualDepositsCard from "./ManualDepositsCard";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function WalletDashboard() {
@@ -31,8 +32,9 @@ export default function WalletDashboard() {
         />
       </div>
 
-      {/* Right Column: Ledger / History */}
-      <div className="lg:col-span-2">
+      {/* Right Column: Deposit Proofs + Ledger / History */}
+      <div className="lg:col-span-2 space-y-6">
+        <ManualDepositsCard />
         <TransactionHistory transactions={wallet.recentTransactions} />
       </div>
     </div>

@@ -64,11 +64,24 @@ export const env = cleanEnv(process.env, {
   SMTP_PASS: str(),
 
   // cloudinary
-CLOUDINARY_CLOUD_NAME: str(),
-CLOUDINARY_API_KEY: str(),
-CLOUDINARY_API_SECRET: str(),
-// PAYSTACK
-PAYSTACK_PUBLIC_KEY: str(),
-PAYSTACK_SECRET_KEY: str(),
+  CLOUDINARY_CLOUD_NAME: str(),
+  CLOUDINARY_API_KEY: str(),
+  CLOUDINARY_API_SECRET: str(),
 
+  // PAYSTACK (optional legacy)
+  PAYSTACK_PUBLIC_KEY: str({ default: "" }),
+  PAYSTACK_SECRET_KEY: str({ default: "" }),
+
+  // Manual Bank Transfer Deposit Account
+  MANUAL_DEPOSIT_BANK_NAME: str({ default: "Lotus Bank" }),
+  MANUAL_DEPOSIT_ACCOUNT_NUMBER: str({ default: "1011031441" }),
+  MANUAL_DEPOSIT_ACCOUNT_NAME: str({ default: "Shababulkhair Halal Investment Ltd" }),
+
+  // Local VPS upload directory (kept strictly outside public/)
+  UPLOAD_DIR: str({ default: "uploads/deposit-receipts" }),
+
+  // Web Push (VAPID) for PWA mobile/desktop notifications
+  VAPID_PUBLIC_KEY: str({ default: "" }),
+  VAPID_PRIVATE_KEY: str({ default: "" }),
+  VAPID_SUBJECT: str({ default: "mailto:no-reply@shababulkhair.com" }),
 });

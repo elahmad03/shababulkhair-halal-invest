@@ -13,6 +13,7 @@ import {
   NotFoundError,
 } from "../../utils/errors";
 import { serializeBigInts } from "../shared/serializer";
+import { generateTransactionRef } from "../../utils/transactionRef";
 import type {
   CreateEmergencyRequestInput,
   ResolveEmergencyRequestInput,
@@ -524,6 +525,7 @@ export default class EmergencyService {
 
         await tx.transaction.create({
           data: {
+            transactionRef: generateTransactionRef(),
             userId: existing.userId,
             transactionType: TransactionType.EMERGENCY_WITHDRAWAL,
             amountKobo: existing.amountKobo,
