@@ -17,6 +17,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../utils/errors";
+import { generateTransactionRef } from "../../utils/transactionRef";
 import { notifyCycleOpened, notifyCycleClosed } from "./cycle.notifications";
 import type {
   CreateCycleInput,
@@ -284,6 +285,7 @@ export default class CycleService {
 
             await tx.transaction.create({
               data: {
+                transactionRef: generateTransactionRef(),
                 userId: inv.userId,
                 transactionType: TransactionType.CAPITAL_RETURN,
                 amountKobo: inv.amountInvestedKobo,
@@ -476,6 +478,7 @@ export default class CycleService {
 
           await tx.transaction.create({
             data: {
+              transactionRef: generateTransactionRef(),
               userId: inv.userId,
               transactionType: TransactionType.PROFIT_DISTRIBUTION,
               amountKobo: payout,
@@ -682,6 +685,7 @@ export default class CycleService {
 
     await tx.transaction.create({
       data: {
+        transactionRef: generateTransactionRef(),
         userId,
         transactionType: TransactionType.SHARE_PURCHASE,
         amountKobo: amountToInvestKobo,

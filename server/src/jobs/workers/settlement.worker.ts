@@ -2,6 +2,7 @@ import { Worker, Job } from 'bullmq';
 import { bullmqRedis } from '../../config/redis';
 import { prisma } from '../../config/prisma';
 import { TransactionType, TransactionStatus } from '@prisma/client';
+import { generateTransactionRef } from '../../utils/transactionRef';
 
 export const settlementWorker = new Worker(
   'settlement',
@@ -28,6 +29,7 @@ export const settlementWorker = new Worker(
 
           await tx.transaction.create({
             data: {
+              transactionRef: generateTransactionRef(),
               userId: inv.userId,
               transactionType: TransactionType.CAPITAL_RETURN,
               amountKobo: inv.amountInvestedKobo,

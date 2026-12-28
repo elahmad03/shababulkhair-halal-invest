@@ -1,7 +1,12 @@
 import { Request, Response } from "express";
+import path from "path";
 import WalletService from "./wallet.service";
 import { 
   initializeDepositSchema, 
+  submitManualDepositSchema,
+  depositIdParamSchema,
+  listManualDepositsSchema,
+  resolveManualDepositSchema,
   withdrawSchema, 
   adminAdjustSchema,
   paginationSchema,
@@ -31,6 +36,115 @@ export const getAdminWallet = catchAsync(async (req: AuthenticatedRequest, res: 
   const wallet = await WalletService.getWallet(userId);
   res.status(200).json(successResponse(wallet, "Wallet retrieved successfully"));
 });
+
+export const getManualDepositBankDetails = catchAsync(
+  async (_req: AuthenticatedRequest, res: Response) => {
+    const details = WalletService.getManualDepositBankDetails();
+    res
+      .status(200)
+      .json(successResponse(details, "Deposit bank details retrieved successfully"));
+  }
+);
+
+export const submitManualDeposit = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = submitManualDepositSchema.parse(req.body);
+    const userId = req.user!.userId;
+
+    const result = await WalletService.submitManualDeposit(
+      userId,
+      parsed,
+      req.file
+    );
+
+    res
+      .status(201)
+      .json(
+        successResponse(
+          result,
+          "Proof of payment submitted and pending admin verification"
+        )
+      );
+  }
+);
+
+export const listMyManualDeposits = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { status, page, limit } = listManualDepositsSchema.parse(req.query);
+    const result = await WalletService.listMyManualDeposits(
+      req.user!.userId,
+      status,
+      page,
+      limit
+    );
+    res
+      .status(200)
+      .json(successResponse(result, "Manual deposits retrieved successfully"));
+  }
+);
+
+export const getDepositReceipt = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { id } = depositIdParamSchema.parse(req.params);
+    const receipt = await WalletService.getDepositReceiptForAccess(
+      id,
+      req.user!.userId,
+      req.user!.role
+    );
+
+    const ext = path.extname(receipt.filePath) || "";
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Type", receipt.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="deposit-receipt-${receipt.id}${ext}"`
+    );
+
+    res.sendFile(receipt.filePath);
+  }
+);
+
+export const listAdminManualDeposits = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { status, page, limit } = listManualDepositsSchema.parse(req.query);
+    const result = await WalletService.listAdminManualDeposits(
+      status,
+      page,
+      limit
+    );
+    res
+      .status(200)
+      .json(successResponse(result, "Deposit requests retrieved successfully"));
+  }
+);
+
+export const resolveManualDeposit = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { id } = depositIdParamSchema.parse(req.params);
+    const { status, rejectionReason, adminNote } =
+      resolveManualDepositSchema.parse(req.body);
+    const adminId = req.user!.userId;
+
+    const result = await WalletService.resolveManualDeposit(
+      id,
+      adminId,
+      status,
+      rejectionReason,
+      adminNote
+    );
+
+    res
+      .status(200)
+      .json(
+        successResponse(
+          result,
+          `Deposit ${status.toLowerCase()} successfully`
+        )
+      );
+  }
+);
 
 export const initializeDeposit = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const { amountNaira } = initializeDepositSchema.parse(req.body);

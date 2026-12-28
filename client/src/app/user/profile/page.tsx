@@ -34,6 +34,7 @@ import { PreferencesSettingsCard } from "@/components/user/profile/PreferencesSe
 import { BankAccountsSettingsCard } from "@/components/user/profile/BankAccountsSettingsCard";
 import { AddBankAccountDialog } from "@/components/user/profile/AddBankAccountDialog";
 import { AppInstallationCard } from "@/components/pwa/AppInstallationCard";
+import { PushNotificationCard } from "@/components/pwa/PushNotificationCard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -665,6 +666,8 @@ function ProfilePageContent() {
               onSetDefault={handleSetDefaultBank}
               onDelete={handleDeleteBank}
             />
+
+            <PushNotificationCard />
 
             <AppInstallationCard />
           </TabsContent>

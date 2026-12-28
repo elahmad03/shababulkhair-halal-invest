@@ -56,6 +56,40 @@ export const notificationApi = rootApi.injectEndpoints({
       }),
       invalidatesTags: ["Notifications", "Dashboard"],
     }),
+
+    getVapidPublicKey: build.query<
+      ApiResponse<{ publicKey: string; enabled: boolean }>,
+      void
+    >({
+      query: () => ({
+        url: `/notifications/push/vapid-public-key`,
+      }),
+    }),
+
+    subscribePush: build.mutation<
+      ApiResponse<{ subscribed: boolean; id: string }>,
+      {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+      }
+    >({
+      query: (body) => ({
+        url: `/notifications/push/subscribe`,
+        method: "POST",
+        body,
+      }),
+    }),
+
+    unsubscribePush: build.mutation<
+      ApiResponse<{ removed: number }>,
+      { endpoint: string }
+    >({
+      query: (body) => ({
+        url: `/notifications/push/unsubscribe`,
+        method: "POST",
+        body,
+      }),
+    }),
   }),
   overrideExisting: process.env.NODE_ENV !== "production",
 });
@@ -65,4 +99,7 @@ export const {
   useGetUnreadNotificationCountQuery,
   useMarkNotificationAsReadMutation,
   useMarkAllNotificationsAsReadMutation,
+  useGetVapidPublicKeyQuery,
+  useSubscribePushMutation,
+  useUnsubscribePushMutation,
 } = notificationApi;

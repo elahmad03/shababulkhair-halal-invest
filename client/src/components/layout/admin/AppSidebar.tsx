@@ -11,6 +11,7 @@ import {
   BookOpen,
   ArrowDownToLine,
   AlertTriangle,
+  Landmark,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useGetMeQuery } from "@/store/modules/user/userApi";
 import { useGetPendingKycQuery } from "@/store/modules/kyc/adminKycApi";
+import { useListAdminManualDepositsQuery } from "@/store/modules/wallet/walletApi";
 
 type NavItem = {
   title: string;
@@ -46,8 +48,14 @@ export function AdminSidebar() {
   const { setOpenMobile } = useSidebar();
   const { data: me } = useGetMeQuery();
   const { data: pending } = useGetPendingKycQuery();
+  const { data: pendingDeposits } = useListAdminManualDepositsQuery({
+    status: "PENDING",
+    page: 1,
+    limit: 1,
+  });
 
   const pendingCount = pending?.data?.length ?? 0;
+  const pendingDepositsCount = pendingDeposits?.data?.counts?.PENDING ?? 0;
 
   const groups: NavGroup[] = [
     {
@@ -78,6 +86,12 @@ export function AdminSidebar() {
     {
       label: "Finance",
       items: [
+        {
+          title: "Verify Deposits",
+          url: "/admin/deposits",
+          icon: Landmark,
+          badge: pendingDepositsCount,
+        },
         { title: "Manage Ledger", url: "/admin/ledger", icon: BookOpen },
         { title: "Manage Withdrawals", url: "/admin/withdrawals", icon: ArrowDownToLine },
         { title: "Emergency Requests", url: "/admin/emergency", icon: AlertTriangle },
