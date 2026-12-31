@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -149,19 +150,16 @@ export function CreateCycleDialog() {
 
               <div className="grid gap-2">
                 <Label htmlFor="pricePerShare">Price Per Share (₦)</Label>
-                <Input
+                <CurrencyInput
                   id="pricePerShare"
-                  type="number"
-                  placeholder="10000"
+                  placeholder="10,000"
                   value={pricePerShare}
-                  onChange={(e) => setPricePerShare(e.target.value)}
+                  onValueChange={setPricePerShare}
                   required
-                  min="1"
-                  step="0.01"
                 />
-                {pricePerShare && (
+                {pricePerShare && Number.isFinite(Number(pricePerShare)) && (
                   <p className="text-xs text-muted-foreground">
-                    Display: {formatCurrency(BigInt(Number(pricePerShare) * 100))}
+                    Display: {formatCurrency(BigInt(Math.round(Number(pricePerShare) * 100)))}
                   </p>
                 )}
               </div>

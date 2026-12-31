@@ -2,7 +2,7 @@
 'use client';
 
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { CurrencyInput } from '@/components/inputs/CurrencyInput';
 import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/lib/utils';
 import { ArrowDown } from 'lucide-react';
@@ -55,19 +55,13 @@ export function WalletAmountInput({ balance, amount, onChange }: WalletAmountInp
               MAX
             </button>
           </div>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">
-              ₦
-            </span>
-            <Input
-              id="amount"
-              type="number"
-              placeholder="0"
-              value={amount}
-              onChange={(e) => onChange(e.target.value)}
-              className="pl-8 text-lg font-semibold h-14 border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500"
-            />
-          </div>
+          <CurrencyInput
+            id="amount"
+            placeholder="0"
+            value={amount}
+            onValueChange={onChange}
+            className="text-lg font-semibold h-14 border-emerald-300 focus:border-emerald-500 focus:ring-emerald-500"
+          />
         </div>
       </div>
     </Card>

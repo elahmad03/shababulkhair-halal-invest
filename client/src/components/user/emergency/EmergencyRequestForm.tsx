@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -189,17 +190,13 @@ export function EmergencyRequestForm({ summary }: EmergencyRequestFormProps) {
                 Use Max ({formatCurrency(maxKobo)})
               </Button>
             </div>
-            <Input
+            <CurrencyInput
               id="emergency-amount"
-              type="number"
-              min="1"
-              step="0.01"
-              max={maxNairaNumber > 0 ? maxNairaNumber : undefined}
               placeholder="0.00"
               value={amountNaira}
-              onChange={(e) => setAmountNaira(e.target.value)}
+              onValueChange={setAmountNaira}
               disabled={isLoading || summary.hasPendingRequest || maxKobo <= 0n}
-              className="rounded-lg font-mono"
+              className="rounded-lg"
               required
             />
           </div>

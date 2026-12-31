@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { CurrencyInput } from "@/components/inputs/CurrencyInput"
 import { Label } from "@/components/ui/label"
 import { Loader2, TrendingUp } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
@@ -114,14 +114,12 @@ const RecordProfitModal = ({
             <Label htmlFor="profitAmount" className="text-sm font-medium">
               Realized Profit (₦ Naira)
             </Label>
-            <Input
+            <CurrencyInput
               id="profitAmount"
-              type="number"
-              step="0.01"
               placeholder="0.00"
               value={profitAmount}
-              onChange={(e) => {
-                setProfitAmount(e.target.value)
+              onValueChange={(val) => {
+                setProfitAmount(val)
                 setError(null)
               }}
               disabled={isLoading}

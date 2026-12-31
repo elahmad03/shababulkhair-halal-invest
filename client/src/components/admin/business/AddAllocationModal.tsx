@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { CurrencyInput } from "@/components/inputs/CurrencyInput"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -424,20 +425,12 @@ const AddAllocationModal = ({
                   </Button>
                 )}
               </div>
-              <Input
+              <CurrencyInput
                 id="allocatedAmount"
-                type="number"
-                step="0.01"
-                min="0"
-                max={
-                  formData.cycleId && !isLoadingCycleCapital
-                    ? Number(availableCapitalKobo) / 100
-                    : undefined
-                }
                 placeholder="0.00"
                 value={formData.allocatedAmount}
-                onChange={(e) => {
-                  setFormData({ ...formData, allocatedAmount: e.target.value })
+                onValueChange={(val) => {
+                  setFormData({ ...formData, allocatedAmount: val })
                   setFieldErrors({ ...fieldErrors, allocatedAmount: "" })
                 }}
                 disabled={isLoading}
@@ -459,14 +452,12 @@ const AddAllocationModal = ({
                 Expected Profit (₦){" "}
                 <span className="text-muted-foreground text-xs font-normal">Optional</span>
               </Label>
-              <Input
+              <CurrencyInput
                 id="expectedProfit"
-                type="number"
-                step="0.01"
                 placeholder="0.00"
                 value={formData.expectedProfit}
-                onChange={(e) => {
-                  setFormData({ ...formData, expectedProfit: e.target.value })
+                onValueChange={(val) => {
+                  setFormData({ ...formData, expectedProfit: val })
                   setFieldErrors({ ...fieldErrors, expectedProfit: "" })
                 }}
                 disabled={isLoading}
