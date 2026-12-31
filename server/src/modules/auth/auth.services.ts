@@ -13,13 +13,15 @@ import { logger } from "../../config/logger";
 // -------------------------
 // Types
 // -------------------------
-interface RegisterInput {
+export interface RegisterInput {
   firstName: string;
   lastName: string;
   email: string;
   password: string;
   phoneNumber: string;
-  termsAccepted: boolean;
+  role?: "MEMBER" | "COMMITTEE";
+  isEmailVerified?: boolean;
+  termsAccepted?: boolean;
 }
 
 interface LoginInput {
@@ -90,43 +92,88 @@ async function generateAndSendOtp(userId: string, email: string, purpose: OtpPur
 }
 
 // -------------------------
-// Register
+// Register (Admin-only)
 // -------------------------
 export async function register(input: RegisterInput) {
+  const firstName = input.firstName.trim();
+  const lastName = input.lastName.trim();
+  const email = input.email.trim().toLowerCase();
+  const phoneNumber = input.phoneNumber.trim();
+  const requestedRole = input.role ?? "MEMBER";
+
+  if (requestedRole !== "MEMBER" && requestedRole !== "COMMITTEE") {
+    throw new ForbiddenError("Only MEMBER or COMMITTEE accounts can be registered");
+  }
+
   const existing = await prisma.user.findFirst({
-    where: { OR: [{ email: input.email }, { phoneNumber: input.phoneNumber }] },
+    where: {
+      OR: [
+        { email: { equals: email, mode: "insensitive" } },
+        { phoneNumber },
+      ],
+    },
+    select: { id: true, email: true, phoneNumber: true },
   });
 
   if (existing) {
     throw new BadRequestError(
-      existing.email === input.email ? "Email already in use" : "Phone number already in use"
+      existing.email.toLowerCase() === email
+        ? "Email already in use"
+        : "Phone number already in use"
     );
   }
 
   const hashedPassword = await hashSecret(input.password);
+  const isEmailVerified = Boolean(input.isEmailVerified);
 
   const user = await prisma.user.create({
     data: {
-      firstName: input.firstName,
-      lastName: input.lastName,
-      email: input.email,
+      firstName,
+      lastName,
+      email,
       password: hashedPassword,
-      phoneNumber: input.phoneNumber,
+      phoneNumber,
+      role: requestedRole,
+      isEmailVerified,
+      emailVerifiedAt: isEmailVerified ? new Date() : undefined,
       termsAcceptedAt: input.termsAccepted ? new Date() : undefined,
+      wallet: {
+        create: {},
+      },
     },
-    select: { id: true, firstName: true, lastName: true, email: true, phoneNumber: true, role: true, password: true, isEmailVerified: true },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      phoneNumber: true,
+      role: true,
+      status: true,
+      isEmailVerified: true,
+      createdAt: true,
+    },
   });
 
-  // Send OTP — wrapped so email failure doesn't break registration
-  try {
-    await generateAndSendOtp(user.id, user.email, "EMAIL_VERIFICATION");
-  } catch {
-    // Log in production: logger.error("OTP email failed", user.id)
+  let otpSent = false;
+  if (!isEmailVerified) {
+    // Send OTP — wrapped so email failure doesn't break user creation
+    try {
+      await generateAndSendOtp(user.id, user.email, "EMAIL_VERIFICATION");
+      otpSent = true;
+    } catch {
+      // Logged in generateAndSendOtp
+    }
   }
 
   return {
-    message: "Registration successful. OTP sent to your email.",
+    message: isEmailVerified
+      ? "User registered and marked as email-verified."
+      : otpSent
+        ? "User registered successfully. Verification OTP sent to their email."
+        : "User registered successfully. Verification OTP could not be sent right now; the user can request a new code on sign-in.",
     userId: user.id,
+    otpSent,
+    user,
   };
 }
 
@@ -134,8 +181,15 @@ export async function register(input: RegisterInput) {
 // Login
 // -------------------------
 export async function login(input: LoginInput) {
-  
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: normalizedEmail,
+        mode: "insensitive",
+      },
+    },
+  });
 
   if (!user) {
     await timingDelay();
@@ -187,7 +241,7 @@ export async function verifyOtp(userId: string, otp: string, purpose: OtpPurpose
   if (purpose === "EMAIL_VERIFICATION") {
     const user = await prisma.user.update({
       where: { id: userId },
-      data: { isEmailVerified: true },
+      data: { isEmailVerified: true, emailVerifiedAt: new Date() },
       select: { id: true, firstName: true, lastName: true, email: true, role: true },
     });
 
@@ -220,8 +274,14 @@ export async function verifyOtp(userId: string, otp: string, purpose: OtpPurpose
 // Public — takes email, no token required
 // -------------------------
 export async function resendOtp(email: string, purpose: OtpPurpose = "EMAIL_VERIFICATION") {
-  const user = await prisma.user.findUnique({
-    where: { email },
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: {
+      email: {
+        equals: normalizedEmail,
+        mode: "insensitive",
+      },
+    },
     select: { id: true, email: true, isEmailVerified: true },
   });
 

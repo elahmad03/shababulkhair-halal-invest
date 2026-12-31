@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  BarChart3,
   Recycle,
   Briefcase,
   Users,
+  UserPlus,
   IdCard,
   BookOpen,
   ArrowDownToLine,
@@ -62,6 +64,7 @@ export function AdminSidebar() {
       label: "Overview",
       items: [
         { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard },
+        { title: "Analytics & Reports", url: "/admin/reports", icon: BarChart3 },
       ],
     },
     {
@@ -75,6 +78,7 @@ export function AdminSidebar() {
       label: "People",
       items: [
         { title: "Manage Investors", url: "/admin/users", icon: Users },
+        { title: "Register User", url: "/admin/users/register", icon: UserPlus },
         {
           title: "KYC Review",
           url: "/admin/kyc",
@@ -99,9 +103,17 @@ export function AdminSidebar() {
     },
   ];
 
-  // Also highlights nested pages like /admin/users/[id]
-  const isActive = (url: string) =>
-    pathname === url || pathname.startsWith(`${url}/`);
+  // Also highlights nested pages like /admin/users/[id] without overlapping /admin/users/register
+  const isActive = (url: string) => {
+    if (url === "/admin/users") {
+      return (
+        pathname === "/admin/users" ||
+        (pathname.startsWith("/admin/users/") &&
+          pathname !== "/admin/users/register")
+      );
+    }
+    return pathname === url || pathname.startsWith(`${url}/`);
+  };
 
   const initials = me
     ? `${me.firstName?.[0] ?? ""}${me.lastName?.[0] ?? ""}`.toUpperCase()

@@ -1130,7 +1130,7 @@ export default class WalletService {
       where.status = status as DisbursementStatus;
     }
 
-    const [requests, total, groupedCounts] = await Promise.all([
+    const [requests, total, groupedStats] = await Promise.all([
       prisma.disbursementRequest.findMany({
         where,
         include: {
@@ -1145,6 +1145,7 @@ export default class WalletService {
       prisma.disbursementRequest.groupBy({
         by: ["status"],
         _count: { _all: true },
+        _sum: { amountKobo: true },
       }),
     ]);
 
@@ -1156,9 +1157,25 @@ export default class WalletService {
       REJECTED: 0,
     };
 
-    for (const row of groupedCounts) {
+    const amountsKobo: Record<DisbursementStatus, bigint> = {
+      PENDING: 0n,
+      APPROVED: 0n,
+      TRANSFERRED: 0n,
+      COMPLETED: 0n,
+      REJECTED: 0n,
+    };
+
+    for (const row of groupedStats) {
       counts[row.status] = row._count._all;
+      amountsKobo[row.status] = row._sum.amountKobo ?? 0n;
     }
+
+    const processedKobo = amountsKobo.TRANSFERRED + amountsKobo.COMPLETED;
+    const totalRequestedKobo =
+      amountsKobo.PENDING +
+      amountsKobo.APPROVED +
+      processedKobo +
+      amountsKobo.REJECTED;
 
     return {
       data: requests.map((r: any) => ({
@@ -1181,6 +1198,13 @@ export default class WalletService {
         processedAt: r.processedAt?.toISOString(),
       })),
       counts,
+      analytics: {
+        totalRequestedKobo: totalRequestedKobo.toString(),
+        pendingKobo: amountsKobo.PENDING.toString(),
+        approvedKobo: amountsKobo.APPROVED.toString(),
+        processedKobo: processedKobo.toString(),
+        rejectedKobo: amountsKobo.REJECTED.toString(),
+      },
       pagination: {
         total,
         page,

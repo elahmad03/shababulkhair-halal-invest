@@ -3,7 +3,21 @@ import { catchAsync } from "../../utils/catchAsync";
 import { successResponse, errorResponse } from "../../utils/response";
 import { AuthenticatedRequest } from "../../common/middleware/auth.middleware";
 import UserService from "./user.service";
-import { updateUserStatusSchema, editUserSchema, listUsersQuerySchema } from "./user.validators";
+import { updateUserStatusSchema, editUserSchema, listUsersQuerySchema, createUserSchema } from "./user.validators";
+
+// ── Admin register new user ───────────────────────────────────────────────────
+
+export const createUser = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = createUserSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res
+      .status(400)
+      .json(errorResponse("Validation failed", parsed.error.flatten().fieldErrors));
+  }
+
+  const result = await UserService.createUser(parsed.data);
+  res.status(201).json(successResponse(result, result.message));
+});
 
 // ── List all users ────────────────────────────────────────────────────────────
 

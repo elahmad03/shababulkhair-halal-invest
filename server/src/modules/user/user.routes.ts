@@ -11,6 +11,9 @@ router.use(authMiddleware);
 
 // ── Admin Routes ──────────────────────────────────────────────────────────────
 
+// POST /admin/users - Admin register a new user
+router.post("/admin/users", authorizeRoles("ADMIN"), UserController.createUser);
+
 // GET /admin/users - List all users with pagination
 router.get("/admin/users", authorizeRoles("ADMIN"), UserController.listUsers);
 

@@ -46,9 +46,9 @@ export function Header() {
 
   // Navigation Links definition for structural re-use
   const navLinks = [
-    { label: "Services", href: "#services" },
+    { label: "Services", href: "/#services" },
     { label: "About", href: "/about" },
-    { label: "Contact", href: "#contact" },
+    { label: "Contact", href: "/contact" },
   ]
 
   return (
@@ -100,7 +100,7 @@ export function Header() {
           
           {/* Desktop Only Call CTA */}
           <Button variant="ghost" size="sm" className="hidden md:flex gap-2 text-muted-foreground hover:text-foreground hover:bg-muted" asChild>
-            <Link href="tel:+23470306514101">
+            <Link href="tel:+2348138804305">
               <Phone className="h-4 w-4" /> 
               <span>Call</span>
             </Link>
@@ -249,8 +249,8 @@ export function Header() {
                 {/* Mobile Bottom Context Menu (Fixes mobile functional disparity) */}
                 <div className="flex flex-col gap-3 border-t border-border pt-4">
                   <Button variant="outline" size="default" className="w-full gap-2 text-foreground justify-center" asChild>
-                    <Link href="tel:+23470306514101" onClick={() => setIsMenuOpen(false)}>
-                      <Phone className="h-4 w-4 text-muted-foreground" /> Call Support
+                    <Link href="/contact" onClick={() => setIsMenuOpen(false)}>
+                      <Phone className="h-4 w-4 text-muted-foreground" /> Contact Support
                     </Link>
                   </Button>
 

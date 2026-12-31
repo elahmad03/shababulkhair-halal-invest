@@ -114,9 +114,18 @@ export interface WithdrawalStatusCounts {
   REJECTED: number;
 }
 
+export interface WithdrawalAnalytics {
+  totalRequestedKobo: string;
+  pendingKobo: string;
+  approvedKobo: string;
+  processedKobo: string;
+  rejectedKobo: string;
+}
+
 export interface ListWithdrawalsResponse {
   data: WithdrawalRecord[];
   counts?: WithdrawalStatusCounts;
+  analytics?: WithdrawalAnalytics;
   pagination: {
     total: number;
     page: number;

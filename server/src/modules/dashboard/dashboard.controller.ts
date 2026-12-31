@@ -3,7 +3,10 @@ import { AuthenticatedRequest } from "../../common/middleware/auth.middleware";
 import { catchAsync } from "../../utils/catchAsync";
 import { successResponse } from "../../utils/response";
 import DashboardService from "./dashboard.service";
-import { recentActivitiesQuerySchema } from "./dashboard.validation";
+import {
+  analyticsQuerySchema,
+  recentActivitiesQuerySchema,
+} from "./dashboard.validation";
 
 export const getMemberDashboard = catchAsync(
   async (req: AuthenticatedRequest, res: Response) => {
@@ -63,5 +66,19 @@ export const getAdminWalletSnapshot = catchAsync(
     res
       .status(200)
       .json(successResponse(data, "Wallet snapshot retrieved successfully"));
+  }
+);
+
+export const getAdminPlatformAnalytics = catchAsync(
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = analyticsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+    const data = await DashboardService.getPlatformAnalytics(parsed.data);
+    res
+      .status(200)
+      .json(successResponse(data, "Platform analytics retrieved successfully"));
   }
 );

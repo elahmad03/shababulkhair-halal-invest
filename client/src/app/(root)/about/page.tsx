@@ -65,8 +65,8 @@ export default function AboutPage() {
 
         <div className="flex flex-wrap gap-3">
           <Button asChild className="rounded-lg">
-            <Link href="/sign-up">
-              Create an Account
+            <Link href="/sign-in">
+              Sign In
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>

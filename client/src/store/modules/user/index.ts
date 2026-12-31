@@ -1,5 +1,6 @@
 export {
   userApi,
+  useCreateUserMutation,
   useListUsersQuery,
   useGetUserQuery,
   useGetUserKycQuery,
@@ -26,6 +27,8 @@ export {
   type UpdatePreferencesInput,
   type BankAccount,
   type CreateBankAccountInput,
+  type CreateUserInput,
+  type CreateUserResponse,
   type UserRole,
   type AccountStatus,
   type KycStatusType,

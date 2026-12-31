@@ -56,6 +56,31 @@ export const editUserSchema = z.object({
   message: "At least one field must be provided for edit",
 });
 
+export const createUserSchema = z.object({
+  firstName: z
+    .string()
+    .trim()
+    .min(2, "First name must be at least 2 characters")
+    .max(50, "First name cannot exceed 50 characters")
+    .regex(nameRegex, "First name cannot contain numbers, special symbols, or formula characters"),
+  lastName: z
+    .string()
+    .trim()
+    .min(2, "Last name must be at least 2 characters")
+    .max(50, "Last name cannot exceed 50 characters")
+    .regex(nameRegex, "Last name cannot contain numbers, special symbols, or formula characters"),
+  email: z.string().trim().email("Invalid email address").transform((v) => v.toLowerCase()),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  phoneNumber: z
+    .string()
+    .trim()
+    .min(7, "Phone number must be at least 7 digits")
+    .max(20, "Phone number cannot exceed 20 characters"),
+  role: z.enum(["MEMBER", "COMMITTEE"]).optional().default("MEMBER"),
+  isEmailVerified: z.boolean().optional().default(false),
+});
+
 export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 export type EditUserInput = z.infer<typeof editUserSchema>;
+export type CreateUserInput = z.infer<typeof createUserSchema>;

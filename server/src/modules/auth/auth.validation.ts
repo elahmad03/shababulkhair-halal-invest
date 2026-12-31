@@ -19,9 +19,16 @@ export const registerSchema = z.object({
     .min(2, "Last name must be at least 2 characters")
     .max(50, "Last name cannot exceed 50 characters")
     .regex(nameRegex, "Last name cannot contain numbers, special symbols, or formula characters"),
-  email: z.string().email("Invalid email address"),
+  email: z.string().trim().email("Invalid email address").transform((v) => v.toLowerCase()),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  phoneNumber: z.string().min(7, "Phone number must be at least 7 digits"),
+  phoneNumber: z
+    .string()
+    .trim()
+    .min(7, "Phone number must be at least 7 digits")
+    .max(20, "Phone number cannot exceed 20 characters"),
+  role: z.enum(["MEMBER", "COMMITTEE"]).optional().default("MEMBER"),
+  isEmailVerified: z.boolean().optional().default(false),
+  termsAccepted: z.boolean().optional().default(false),
 });
 
 export const loginSchema = z.object({
@@ -49,14 +56,15 @@ export const resetPasswordSchema = z
   });
 
 function validate(schema: z.ZodTypeAny) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({
+      res.status(400).json({
         success: false,
         message: "Validation failed",
         errors: result.error.flatten().fieldErrors,
       });
+      return;
     }
     req.body = result.data;
     next();
