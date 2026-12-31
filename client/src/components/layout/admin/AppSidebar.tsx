@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
+  BarChart3,
   Recycle,
   Briefcase,
   Users,
@@ -63,6 +64,7 @@ export function AdminSidebar() {
       label: "Overview",
       items: [
         { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard },
+        { title: "Analytics & Reports", url: "/admin/reports", icon: BarChart3 },
       ],
     },
     {

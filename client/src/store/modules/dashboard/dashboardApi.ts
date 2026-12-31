@@ -2,20 +2,26 @@ import { rootApi } from "@/store/rootApi";
 import type { ApiResponse } from "@/types";
 import type {
   ActivityLog,
+  AnalyticsRange,
   CycleWithProgress,
   DashboardKpiData,
   MemberDashboardData,
   PendingTasksData,
+  PlatformAnalyticsData,
+  PlatformAnalyticsQuery,
   WalletSnapshot,
 } from "./Dashboard.types";
 
 export type {
   ActivityLog,
+  AnalyticsRange,
   CycleWithProgress,
   DashboardCycleStatus,
   DashboardKpiData,
   MemberDashboardData,
   PendingTasksData,
+  PlatformAnalyticsData,
+  PlatformAnalyticsQuery,
   WalletSnapshot,
 } from "./Dashboard.types";
 
@@ -123,6 +129,35 @@ export const dashboardApi = rootApi.injectEndpoints({
       }),
       providesTags: ["Dashboard", "Kyc"],
     }),
+
+    // GET /admin/dashboard/analytics
+    // Comprehensive platform analytics and reporting aggregations
+    getPlatformAnalytics: build.query<
+      ApiResponse<PlatformAnalyticsData>,
+      PlatformAnalyticsQuery | void
+    >({
+      query: (params) => {
+        const searchParams = new URLSearchParams();
+        if (params?.range) searchParams.set("range", params.range);
+        if (params?.cycleId) searchParams.set("cycleId", params.cycleId);
+        const qs = searchParams.toString();
+        return {
+          url: `/admin/dashboard/analytics${qs ? `?${qs}` : ""}`,
+        };
+      },
+      providesTags: [
+        "Dashboard",
+        "Wallet",
+        "Deposits",
+        "Cycles",
+        "Ventures",
+        "OrgLedger",
+        "Withdrawals",
+        "Emergency",
+        "Users",
+        "Kyc",
+      ],
+    }),
   }),
   overrideExisting: process.env.NODE_ENV !== "production",
 });
@@ -138,4 +173,5 @@ export const {
   useGetWalletSnapshotQuery,
   useGetPendingWithdrawalsQuery,
   useGetDashboardPendingKycQuery,
+  useGetPlatformAnalyticsQuery,
 } = dashboardApi;

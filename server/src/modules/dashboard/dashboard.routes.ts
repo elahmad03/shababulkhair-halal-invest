@@ -7,6 +7,7 @@ import {
   getAdminCurrentCycle,
   getAdminKpi,
   getAdminPendingTasks,
+  getAdminPlatformAnalytics,
   getAdminRecentActivities,
   getAdminWalletSnapshot,
   getMemberDashboard,
@@ -22,3 +23,4 @@ adminDashboardRoutes.get("/current-cycle", getAdminCurrentCycle);
 adminDashboardRoutes.get("/recent-activities", getAdminRecentActivities);
 adminDashboardRoutes.get("/pending-tasks", getAdminPendingTasks);
 adminDashboardRoutes.get("/wallet-snapshot", getAdminWalletSnapshot);
+adminDashboardRoutes.get("/analytics", getAdminPlatformAnalytics);
