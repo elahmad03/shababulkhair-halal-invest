@@ -228,11 +228,19 @@ function buildMockTx(opts: {
         recorder.transactionsCreated.push(data);
         return { id: `tx-${recorder.transactionsCreated.length}`, ...data };
       },
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        recorder.transactionsCreated.push(...data);
+        return { count: data.length };
+      },
     },
     disbursementRequest: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         recorder.disbursementRequestsCreated.push(data);
         return { id: `dr-${recorder.disbursementRequestsCreated.length}`, ...data };
+      },
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        recorder.disbursementRequestsCreated.push(...data);
+        return { count: data.length };
       },
     },
     notification: {
@@ -240,11 +248,19 @@ function buildMockTx(opts: {
         recorder.notificationsCreated.push(data);
         return { id: `notif-${recorder.notificationsCreated.length}`, ...data };
       },
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        recorder.notificationsCreated.push(...data);
+        return { count: data.length };
+      },
     },
     profitDistributionItem: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         recorder.distributionItemsCreated.push(data);
         return { id: `item-${recorder.distributionItemsCreated.length}`, ...data };
+      },
+      createMany: async ({ data }: { data: Array<Record<string, unknown>> }) => {
+        recorder.distributionItemsCreated.push(...data);
+        return { count: data.length };
       },
     },
     organizationalLedger: {
@@ -668,4 +684,42 @@ test("distributeProfit auto-withdraws entire profit for eligible opted-in users 
   assert.equal(recorder.notificationsCreated[1].title, "Auto-Withdraw Profit Skipped");
   assert.equal(recorder.notificationsCreated[2].userId, "user-nobank");
   assert.equal(recorder.notificationsCreated[2].title, "Auto-Withdraw Profit Skipped");
+});
+
+test("distributeProfit passes extended interactive transaction timeout for bulk cycles", async () => {
+  const investments = Array.from({ length: 60 }, (_, idx) => ({
+    id: `inv-${idx}`,
+    userId: `user-${idx}`,
+    amountInvestedKobo: 100_000n,
+    sharesAllocated: 1n,
+  }));
+
+  const cycle: MockCycleData = {
+    id: "cycle-bulk",
+    cycleName: "Cycle Bulk",
+    status: CycleStatus.CLOSING,
+    profitDistributionStatus: DistributionStatus.PENDING,
+    totalProfitRealizedKobo: 600_000n,
+    investments,
+    businessVentures: [],
+  };
+
+  let capturedTxOptions: { maxWait?: number; timeout?: number } | undefined;
+  const { tx, recorder } = buildMockTx({ cycle });
+  mockPrisma.$transaction = async <T>(
+    fn: (txArg: unknown) => Promise<T>,
+    options?: { maxWait?: number; timeout?: number }
+  ) => {
+    capturedTxOptions = options;
+    return fn(tx);
+  };
+
+  await CycleService.distributeProfit("cycle-bulk", "admin-1", {
+    investorProfitPercentage: 100,
+  });
+
+  assert.deepEqual(capturedTxOptions, { maxWait: 10_000, timeout: 60_000 });
+  assert.equal(recorder.distributionItemsCreated.length, 60);
+  assert.equal(recorder.transactionsCreated.length, 60);
+  assert.equal(recorder.walletCredits.length, 60);
 });

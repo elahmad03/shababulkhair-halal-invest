@@ -29,6 +29,19 @@ import type {
 import { autoInvestQueue } from "../../jobs/queues/autoInvest.queue";
 import { toKobo } from "../shared/money";
 import { serializeBigInts } from "../shared/serializer";
+
+const BULK_TX_OPTIONS = { maxWait: 10_000, timeout: 60_000 } as const;
+const TX_UPDATE_BATCH_SIZE = 25;
+
+async function runInBatches<T>(
+  items: T[],
+  batchSize: number,
+  fn: (item: T) => Promise<unknown>
+): Promise<void> {
+  for (let i = 0; i < items.length; i += batchSize) {
+    await Promise.all(items.slice(i, i + batchSize).map(fn));
+  }
+}
 import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 
 function maskEmail(email: string): string {
@@ -272,30 +285,33 @@ export default class CycleService {
       }
 
       return await prisma.$transaction(async (tx) => {
-        // Release locked capital for each shareholder as CAPITAL_RETURN
-        for (const inv of cycle.investments) {
-          if (inv.amountInvestedKobo > 0n) {
-            await tx.wallet.update({
-              where: { userId: inv.userId },
-              data: {
-                lockedBalanceKobo: { decrement: inv.amountInvestedKobo },
-                balanceKobo: { increment: inv.amountInvestedKobo },
-              },
-            });
+        const positiveInvestments = cycle.investments.filter(
+          (inv) => inv.amountInvestedKobo > 0n
+        );
 
-            await tx.transaction.create({
-              data: {
-                transactionRef: generateTransactionRef(),
-                userId: inv.userId,
-                transactionType: TransactionType.CAPITAL_RETURN,
-                amountKobo: inv.amountInvestedKobo,
-                transactionStatus: TransactionStatus.COMPLETED,
-                narration: `Capital return from completed cycle: ${cycle.cycleName}`,
-                relatedEntityType: "INVESTMENT_CYCLE",
-                relatedEntityId: cycleId,
-              },
-            });
-          }
+        await runInBatches(positiveInvestments, TX_UPDATE_BATCH_SIZE, (inv) =>
+          tx.wallet.update({
+            where: { userId: inv.userId },
+            data: {
+              lockedBalanceKobo: { decrement: inv.amountInvestedKobo },
+              balanceKobo: { increment: inv.amountInvestedKobo },
+            },
+          })
+        );
+
+        if (positiveInvestments.length > 0) {
+          await tx.transaction.createMany({
+            data: positiveInvestments.map((inv) => ({
+              transactionRef: generateTransactionRef(),
+              userId: inv.userId,
+              transactionType: TransactionType.CAPITAL_RETURN,
+              amountKobo: inv.amountInvestedKobo,
+              transactionStatus: TransactionStatus.COMPLETED,
+              narration: `Capital return from completed cycle: ${cycle.cycleName}`,
+              relatedEntityType: "INVESTMENT_CYCLE",
+              relatedEntityId: cycleId,
+            })),
+          });
         }
 
         const updated = await tx.investmentCycle.update({
@@ -304,7 +320,7 @@ export default class CycleService {
         });
 
         return serializeBigInts(updated);
-      });
+      }, BULK_TX_OPTIONS);
     }
 
     throw new BadRequestError(`Unsupported status transition from ${cycle.status} to ${input.status}`);
@@ -462,34 +478,34 @@ export default class CycleService {
 
       const autoWithdrawUserMap = new Map(autoWithdrawUsers.map((u) => [u.id, u]));
 
+      const walletUpdates: Array<{
+        userId: string;
+        data: {
+          balanceKobo?: { increment: bigint };
+          lockedBalanceKobo?: { increment: bigint };
+        };
+      }> = [];
+      const transactionRows: Prisma.TransactionCreateManyInput[] = [];
+      const disbursementRows: Prisma.DisbursementRequestCreateManyInput[] = [];
+      const notificationRows: Prisma.NotificationCreateManyInput[] = [];
+      const distributionItemRows: Prisma.ProfitDistributionItemCreateManyInput[] = [];
+
       for (const { inv, payout } of investorPayouts) {
-        await tx.shareholderInvestment.update({
-          where: { id: inv.id },
-          data: { profitEarnedKobo: { increment: payout } },
-        });
-
         if (payout > 0n) {
-          await tx.wallet.update({
-            where: { userId: inv.userId },
-            data: {
-              balanceKobo: { increment: payout },
-            },
-          });
-
-          await tx.transaction.create({
-            data: {
-              transactionRef: generateTransactionRef(),
-              userId: inv.userId,
-              transactionType: TransactionType.PROFIT_DISTRIBUTION,
-              amountKobo: payout,
-              transactionStatus: TransactionStatus.COMPLETED,
-              narration: `Profit yield from ${cycle.cycleName}`,
-              relatedEntityType: "INVESTMENT_CYCLE",
-              relatedEntityId: cycleId,
-            },
+          transactionRows.push({
+            transactionRef: generateTransactionRef(),
+            userId: inv.userId,
+            transactionType: TransactionType.PROFIT_DISTRIBUTION,
+            amountKobo: payout,
+            transactionStatus: TransactionStatus.COMPLETED,
+            narration: `Profit yield from ${cycle.cycleName}`,
+            relatedEntityType: "INVESTMENT_CYCLE",
+            relatedEntityId: cycleId,
           });
 
           const autoUser = autoWithdrawUserMap.get(inv.userId);
+          let autoWithdrawLocked = false;
+
           if (autoUser?.preferences?.autoWithdrawProfit) {
             const payoutFormatted = formatKoboAmount(payout);
             const targetBank =
@@ -498,63 +514,79 @@ export default class CycleService {
             if (autoUser.status !== AccountStatus.ACTIVE) {
               // Skip automatic withdrawal requests for non-active accounts.
             } else if (autoUser.kycProfiles.length === 0) {
-              await tx.notification.create({
-                data: {
-                  userId: inv.userId,
-                  title: "Auto-Withdraw Profit Skipped",
-                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because your KYC verification is not active.`,
-                  link: "/user/onboarding/kyc",
-                },
+              notificationRows.push({
+                userId: inv.userId,
+                title: "Auto-Withdraw Profit Skipped",
+                message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because your KYC verification is not active.`,
+                link: "/user/onboarding/kyc",
               });
             } else if (!targetBank) {
-              await tx.notification.create({
-                data: {
-                  userId: inv.userId,
-                  title: "Auto-Withdraw Profit Skipped",
-                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because no bank account is configured.`,
-                  link: "/user/profile?tab=settings",
-                },
+              notificationRows.push({
+                userId: inv.userId,
+                title: "Auto-Withdraw Profit Skipped",
+                message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was credited to your wallet, but auto-withdrawal was skipped because no bank account is configured.`,
+                link: "/user/profile?tab=settings",
               });
             } else {
-              await tx.wallet.update({
-                where: { userId: inv.userId },
-                data: {
-                  balanceKobo: { decrement: payout },
-                  lockedBalanceKobo: { increment: payout },
-                },
+              autoWithdrawLocked = true;
+              disbursementRows.push({
+                userId: inv.userId,
+                bankAccountId: targetBank.id,
+                amountKobo: payout,
+                disbursementType: DisbursementType.PROFIT_ONLY,
+                relatedCycleId: cycleId,
+                status: DisbursementStatus.PENDING,
               });
-
-              await tx.disbursementRequest.create({
-                data: {
-                  userId: inv.userId,
-                  bankAccountId: targetBank.id,
-                  amountKobo: payout,
-                  disbursementType: DisbursementType.PROFIT_ONLY,
-                  relatedCycleId: cycleId,
-                  status: DisbursementStatus.PENDING,
-                },
-              });
-
-              await tx.notification.create({
-                data: {
-                  userId: inv.userId,
-                  title: "Auto-Withdraw Profit Requested",
-                  message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was automatically submitted for withdrawal to ${targetBank.bankName} (${targetBank.accountNumber}) and is awaiting admin approval.`,
-                  link: "/user/wallet",
-                },
+              notificationRows.push({
+                userId: inv.userId,
+                title: "Auto-Withdraw Profit Requested",
+                message: `Your ₦${payoutFormatted} profit from ${cycle.cycleName} was automatically submitted for withdrawal to ${targetBank.bankName} (${targetBank.accountNumber}) and is awaiting admin approval.`,
+                link: "/user/wallet",
               });
             }
           }
+
+          walletUpdates.push({
+            userId: inv.userId,
+            data: autoWithdrawLocked
+              ? { lockedBalanceKobo: { increment: payout } }
+              : { balanceKobo: { increment: payout } },
+          });
         }
 
-        await tx.profitDistributionItem.create({
-          data: {
-            distributionId: distribution.id,
-            userId: inv.userId,
-            investedKobo: inv.amountInvestedKobo,
-            payoutKobo: payout,
-          },
+        distributionItemRows.push({
+          distributionId: distribution.id,
+          userId: inv.userId,
+          investedKobo: inv.amountInvestedKobo,
+          payoutKobo: payout,
         });
+      }
+
+      await runInBatches(investorPayouts, TX_UPDATE_BATCH_SIZE, ({ inv, payout }) =>
+        tx.shareholderInvestment.update({
+          where: { id: inv.id },
+          data: { profitEarnedKobo: { increment: payout } },
+        })
+      );
+
+      await runInBatches(walletUpdates, TX_UPDATE_BATCH_SIZE, (w) =>
+        tx.wallet.update({
+          where: { userId: w.userId },
+          data: w.data,
+        })
+      );
+
+      if (transactionRows.length > 0) {
+        await tx.transaction.createMany({ data: transactionRows });
+      }
+      if (disbursementRows.length > 0) {
+        await tx.disbursementRequest.createMany({ data: disbursementRows });
+      }
+      if (notificationRows.length > 0) {
+        await tx.notification.createMany({ data: notificationRows });
+      }
+      if (distributionItemRows.length > 0) {
+        await tx.profitDistributionItem.createMany({ data: distributionItemRows });
       }
 
       // 3. Write org share as an INCOME row in OrganizationalLedger with running balance
@@ -588,7 +620,7 @@ export default class CycleService {
       });
 
       return serializeBigInts({ cycle: updated, distribution });
-    });
+    }, BULK_TX_OPTIONS);
   }
 
   // ── HELPER SHORTCUTS ──────────────────────────────────────────────────────
