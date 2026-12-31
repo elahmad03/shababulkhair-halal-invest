@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -221,18 +222,13 @@ export function CreateLedgerEntryModal({
               <Label htmlFor="ledger-amount" className="text-foreground">
                 Amount (NGN)
               </Label>
-              <Input
+              <CurrencyInput
                 id="ledger-amount"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                max="1000000000"
                 value={amountNaira}
-                onChange={(e) => setAmountNaira(e.target.value)}
+                onValueChange={setAmountNaira}
                 placeholder="0.00"
                 required
-                className="rounded-lg border-input bg-background font-mono"
+                className="rounded-lg border-input bg-background"
               />
               {isValidPreviewAmount && (
                 <p className="font-mono text-xs text-muted-foreground">

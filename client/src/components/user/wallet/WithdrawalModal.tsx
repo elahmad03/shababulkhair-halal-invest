@@ -5,6 +5,7 @@ import { useRequestWithdrawalMutation } from "@/store/modules/wallet/walletApi";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner"; 
 import { Loader2, Banknote } from "lucide-react";
@@ -94,13 +95,11 @@ export default function WithdrawModal({ open, onOpenChange, maxAmount }: Withdra
                 Max: ₦{maxAmount.toLocaleString()}
               </span>
             </div>
-            <Input
+            <CurrencyInput
               id="w-amount"
-              type="number"
               placeholder="0.00"
-              max={maxAmount}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={setAmount}
               disabled={isLoading}
               className="text-lg font-semibold"
               required

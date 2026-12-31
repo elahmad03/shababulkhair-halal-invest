@@ -153,3 +153,61 @@ test("validation schemas enforce bank account digits and preference payload non-
     })
   );
 });
+
+test("PreferenceService.updatePreferences uses Serializable isolation, partial update, and retries on P2034", async () => {
+  let seenIsolationLevel: string | undefined;
+  let capturedUpdate: Record<string, unknown> | undefined;
+  let attempts = 0;
+
+  mockPrisma.$transaction = async <T>(
+    fn: (tx: unknown) => Promise<T>,
+    options?: { isolationLevel?: string }
+  ) => {
+    attempts += 1;
+    seenIsolationLevel = options?.isolationLevel;
+
+    if (attempts === 1) {
+      const err = new Error("Serialization failure") as Error & { code?: string };
+      err.code = "P2034";
+      throw err;
+    }
+
+    return fn({
+      userPreference: {
+        findUnique: async () => ({
+          autoReinvest: false,
+          autoWithdrawProfit: false,
+          autoWithdrawBankAccountId: "bank-1",
+        }),
+        upsert: async (args: { update: Record<string, unknown> }) => {
+          capturedUpdate = args.update;
+          return {
+            autoReinvest: true,
+            autoWithdrawProfit: false,
+            autoWithdrawBankAccountId: "bank-1",
+            autoWithdrawBankAccount: {
+              id: "bank-1",
+              bankName: "GTBank",
+              accountNumber: "0123456789",
+              accountName: "Test User",
+              isDefault: true,
+            },
+          };
+        },
+      },
+      bankAccount: {
+        findFirst: async () => ({ id: "bank-1" }),
+      },
+    });
+  };
+
+  const res = await PreferenceService.updatePreferences("user-1", {
+    autoReinvest: true,
+  });
+
+  assert.equal(attempts, 2);
+  assert.equal(seenIsolationLevel, "Serializable");
+  assert.deepEqual(capturedUpdate, { autoReinvest: true });
+  assert.equal(res.autoReinvest, true);
+  assert.equal(res.autoWithdrawProfit, false);
+});

@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -88,12 +88,11 @@ export function DistributeProfitDialog({
           {/* Profit Input */}
           <div className="grid gap-2">
             <Label htmlFor="total-profit">Total Profit Realized (₦)</Label>
-            <Input
+            <CurrencyInput
               id="total-profit"
-              type="number"
               placeholder="Enter total profit amount"
               value={totalProfit}
-              onChange={(e) => setTotalProfit(e.target.value)}
+              onValueChange={setTotalProfit}
               className="text-lg"
             />
           </div>

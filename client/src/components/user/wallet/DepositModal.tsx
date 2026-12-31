@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -370,14 +371,11 @@ export default function DepositModal({
 
             <div className="space-y-1.5">
               <Label htmlFor="deposit-amount">Amount Transferred (₦)</Label>
-              <Input
+              <CurrencyInput
                 id="deposit-amount"
-                type="number"
-                placeholder="e.g. 50000"
-                min={bankDetails.minimumDepositNaira}
-                step="any"
+                placeholder="e.g. 50,000"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onValueChange={setAmount}
                 disabled={isSubmitting}
                 className="rounded-lg"
                 required

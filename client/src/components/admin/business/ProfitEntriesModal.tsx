@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CurrencyInput } from "@/components/inputs/CurrencyInput";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertCircle, Calendar, FileText, Loader2, Plus, RefreshCw, TrendingUp, User } from "lucide-react";
@@ -233,16 +233,13 @@ export const ProfitEntriesModal = ({
               <Label htmlFor="amountNaira" className="text-xs">
                 Profit Amount (₦ Naira)
               </Label>
-              <Input
+              <CurrencyInput
                 id="amountNaira"
-                type="number"
-                step="any"
-                min="1"
-                placeholder="e.g. 50000"
+                placeholder="e.g. 50,000"
                 value={amountNaira}
-                onChange={(e) => {
+                onValueChange={(val) => {
                   updateDraft(venture.id, {
-                    amountNaira: e.target.value,
+                    amountNaira: val,
                     ...(formError ? { formError: null } : {}),
                   });
                 }}
