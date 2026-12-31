@@ -2,8 +2,6 @@ import { rootApi } from "@/store/rootApi";
 import { setCredentials, clearCredentials } from "@/store/modules/auth/authSlice";
 import type {
   ApiResponse,
-  RegisterRequest,
-  RegisterResponse,
   LoginRequest,
   LoginResponse,
   OtpVerifyRequest,
@@ -16,9 +14,6 @@ import type {
 
 export const authApi = rootApi.injectEndpoints({
   endpoints: (build) => ({
-    register: build.mutation<ApiResponse<RegisterResponse>, RegisterRequest>({
-      query: (body) => ({ url: "/auth/sign-up", method: "POST", body }),
-    }),
 
     login: build.mutation<ApiResponse<LoginResponse>, LoginRequest>({
       query: (body) => ({ url: "/auth/sign-in", method: "POST", body }),
@@ -102,7 +97,6 @@ export const authApi = rootApi.injectEndpoints({
 });
 
 export const {
-  useRegisterMutation,
   useLoginMutation,
   useVerifyOtpMutation,
   useResendOtpMutation,

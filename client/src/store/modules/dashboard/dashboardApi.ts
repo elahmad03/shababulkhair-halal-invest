@@ -107,7 +107,7 @@ export const dashboardApi = rootApi.injectEndpoints({
 
     // GET /kyc/pending?limit=5
     // Returns list of pending KYC submissions (for quick access)
-    getPendingKyc: build.query<
+    getDashboardPendingKyc: build.query<
       ApiResponse<{
         id: string;
         userId: string;
@@ -124,7 +124,7 @@ export const dashboardApi = rootApi.injectEndpoints({
       providesTags: ["Dashboard", "Kyc"],
     }),
   }),
-  overrideExisting: false,
+  overrideExisting: process.env.NODE_ENV !== "production",
 });
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -137,5 +137,5 @@ export const {
   useGetPendingTasksQuery,
   useGetWalletSnapshotQuery,
   useGetPendingWithdrawalsQuery,
-  useGetPendingKycQuery,
+  useGetDashboardPendingKycQuery,
 } = dashboardApi;

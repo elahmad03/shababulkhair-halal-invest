@@ -4,7 +4,7 @@ import { successResponse } from "../../utils/response";
 import * as authService from "./auth.services";
 import { env } from "../../config";
 import { AuthenticatedRequest } from "../../common/middleware/auth.middleware";
-import { validateLogin } from "./auth.validation";
+import { registerSchema } from "./auth.validation";
 
 const isProduction = env.NODE_ENV === "production";
 const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60 * 1000;
@@ -16,10 +16,19 @@ const cookieOptions = {
   maxAge: SEVEN_DAYS_SECONDS,
 };
 
-// POST /auth/register
-export const register = catchAsync(async (req: Request, res: Response) => {
-  const user = await authService.register(req.body);
-  res.status(201).json(successResponse(user, "Account created"));
+// POST /auth/sign-up (Admin-only)
+export const register = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Validation failed",
+      errors: parsed.error.flatten().fieldErrors,
+    });
+  }
+
+  const user = await authService.register(parsed.data);
+  res.status(201).json(successResponse(user, user.message));
 });
 
 import { z } from "zod";

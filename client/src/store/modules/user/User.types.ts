@@ -224,3 +224,20 @@ export interface UpdatePreferencesInput {
   autoWithdrawProfit?: boolean;
   autoWithdrawBankAccountId?: string | null;
 }
+
+export interface CreateUserInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string;
+  password: string;
+  role?: "MEMBER" | "COMMITTEE";
+  isEmailVerified?: boolean;
+}
+
+export interface CreateUserResponse {
+  message: string;
+  userId: string;
+  otpSent: boolean;
+  user: User;
+}

@@ -25,7 +25,6 @@ const baseQuery = fetchBaseQuery({
 const PUBLIC_AUTH_PATHS = new Set([
   "/auth/refresh",
   "/auth/sign-in",
-  "/auth/sign-up",
   "/auth/otp/verify",
   "/auth/otp/resend",
   "/auth/forgot-password",

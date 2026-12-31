@@ -6,6 +6,7 @@ import { ArrowLeft, Download } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { StatusTabs } from '@/components/admin/withdrawals/StatusTab';
+import { WithdrawalAnalyticsCards } from '@/components/admin/withdrawals/WithdrawalAnalyticsCards';
 import { WithdrawalsTable } from '@/components/admin/withdrawals/WithdrawalsTable';
 import { useListWithdrawalsQuery } from '@/store/modules/wallet/walletApi';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,6 +35,7 @@ export default function AdminWithdrawalsPage() {
   const withdrawals = response?.data?.data || [];
   const pagination = response?.data?.pagination;
   const counts = response?.data?.counts;
+  const analytics = response?.data?.analytics;
 
   const statusCounts = {
     pending: counts?.PENDING ?? 0,
@@ -108,12 +110,21 @@ export default function AdminWithdrawalsPage() {
 
         {/* Error State */}
         {error && (
-          <Card className="mb-6 border-red-500/50 bg-red-500/5">
-            <CardContent className="pt-6 text-red-500">
+          <Card className="mb-6 rounded-xl border-destructive/40 bg-destructive/10">
+            <CardContent className="pt-6 text-sm text-destructive">
               Failed to load withdrawals. Please try again.
             </CardContent>
           </Card>
         )}
+
+        {/* Withdrawal Analytics */}
+        <div className="mb-6">
+          <WithdrawalAnalyticsCards
+            analytics={analytics}
+            counts={counts}
+            isLoading={isLoading}
+          />
+        </div>
 
         {/* Status Tabs */}
         <div className="mb-6">

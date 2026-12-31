@@ -2,6 +2,7 @@ import { prisma } from "../../config/prisma";
 import { BadRequestError, NotFoundError } from "../../utils/errors";
 import { signCloudinaryAssetUrl } from "../../utils/cloudinaryUrl";
 import { Prisma, UserRole, AccountStatus, KycStatus } from "@prisma/client";
+import { register as registerAccount, type RegisterInput } from "../auth/auth.services";
 
 interface ListUsersFilters {
   page: number;
@@ -21,6 +22,12 @@ interface PaginationParams {
 }
 
 class UserService {
+  // ── Admin Register User ───────────────────────────────────────────────────
+
+  static async createUser(input: RegisterInput) {
+    return registerAccount(input);
+  }
+
   // ── List all users with filters ───────────────────────────────────────────
 
   static async listUsers(filters: ListUsersFilters) {

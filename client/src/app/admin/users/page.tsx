@@ -10,6 +10,7 @@ import {
   UserTableClient,
   type InvestorFilterState,
 } from "@/components/admin/users/UserTable";
+import { RegisterUserDialog } from "@/components/admin/users/RegisterUserDialog";
 import HeaderBox from "@/components/common/HeaderBox";
 import { useListUsersQuery } from "@/store/modules/user/userApi";
 
@@ -117,7 +118,7 @@ export default function UserManagementPage() {
           title="Manage Investors"
           subtext="Oversee, filter, verify, and manage all investor accounts."
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="w-fit font-mono tabular-nums">
             {isLoading ? (
               <Skeleton className="h-4 w-16" />
@@ -136,6 +137,7 @@ export default function UserManagementPage() {
             <RefreshCw className={`mr-1.5 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
           </Button>
+          <RegisterUserDialog />
         </div>
       </div>
 

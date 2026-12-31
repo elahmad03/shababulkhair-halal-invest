@@ -12,6 +12,8 @@ import type {
   UpdatePreferencesInput,
   BankAccount,
   CreateBankAccountInput,
+  CreateUserInput,
+  CreateUserResponse,
 } from "./User.types";
 
 export type {
@@ -32,6 +34,8 @@ export type {
   UpdatePreferencesInput,
   BankAccount,
   CreateBankAccountInput,
+  CreateUserInput,
+  CreateUserResponse,
 } from "./User.types";
 
 /**
@@ -53,6 +57,17 @@ function unwrap<T>(response: ApiEnvelope<T>): T {
 
 export const userApi = rootApi.injectEndpoints({
   endpoints: (builder) => ({
+    // ── Register new user (Admin only)
+    createUser: builder.mutation<CreateUserResponse, CreateUserInput>({
+      query: (body) => ({
+        url: "/users/admin/users",
+        method: "POST",
+        body,
+      }),
+      transformResponse: unwrap<CreateUserResponse>,
+      invalidatesTags: ["Users", "Dashboard"],
+    }),
+
     // ── List all users with filters
     listUsers: builder.query<
       ListUsersResponse,
@@ -221,9 +236,11 @@ export const userApi = rootApi.injectEndpoints({
       invalidatesTags: ["Users"],
     }),
   }),
+  overrideExisting: process.env.NODE_ENV !== "production",
 });
 
 export const {
+  useCreateUserMutation,
   useListUsersQuery,
   useGetUserQuery,
   useGetUserKycQuery,
