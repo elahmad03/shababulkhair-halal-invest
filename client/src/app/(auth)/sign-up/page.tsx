@@ -42,6 +42,9 @@ export default function SignUpPage() {
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full rounded-lg">
+            <Link href="/contact">Contact Support</Link>
+          </Button>
+          <Button asChild variant="ghost" className="w-full rounded-lg">
             <Link href="/about">About Shababul Khair</Link>
           </Button>
         </CardFooter>

@@ -269,7 +269,14 @@ export default function SignInPage() {
 
         <CardFooter className="flex flex-wrap justify-center gap-1 border-t bg-muted/30 py-6 px-6 text-center sm:rounded-b-lg">
           <span className="text-sm text-muted-foreground">
-            New accounts are registered by an administrator. Contact support if you need access.
+            New accounts are registered by an administrator.{" "}
+            <Link
+              href="/contact"
+              className="font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Contact support
+            </Link>{" "}
+            if you need access.
           </span>
         </CardFooter>
       </Card>
